@@ -260,11 +260,36 @@ bdg details console <index>         # Console message details
 
 ## Console Commands
 
+### Smart Summary (Default)
+
 ```bash
-bdg console --last 10               # Last 10 messages
-bdg console --filter error          # Errors only
-bdg console --filter warning
-bdg console --json
+bdg console                         # Errors/warnings deduplicated with counts
+bdg console --last 50               # Limit to last 50 messages
+bdg console --json                  # JSON with summary stats
+```
+
+Default view shows:
+- Errors and warnings with **deduplication** and occurrence counts
+- Source locations (file:line:col) from stack traces
+- Summary counts for info/debug/other messages
+
+### Chronological List
+
+```bash
+bdg console --list                  # All messages in order
+bdg console --list --last 100       # Last 100 messages
+```
+
+### Live Streaming
+
+```bash
+bdg console --follow                # Stream in real-time (like tail -f)
+```
+
+### Details
+
+```bash
+bdg details console <index>         # Full message details with stack trace
 ```
 
 ---

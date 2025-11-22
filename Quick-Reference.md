@@ -35,6 +35,13 @@ bdg peek --network           # Network only
 bdg tail                     # Live updates
 ```
 
+### Console
+```bash
+bdg console                  # Smart summary (errors/warnings deduplicated)
+bdg console --list           # All messages chronologically
+bdg console --follow         # Live streaming
+```
+
 ### Output
 ```bash
 bdg <command> --json         # JSON output

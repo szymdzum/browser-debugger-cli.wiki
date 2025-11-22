@@ -183,13 +183,31 @@ bdg cdp Network.clearBrowserCookies
 
 ## Console Monitoring
 
-### Watch for Errors
+### Smart Error Summary
 
 ```bash
 bdg https://example.com
-bdg tail --console
-# Or get errors only
-bdg console --filter error --json
+bdg console                          # Errors/warnings deduplicated with counts
+bdg console --json                   # JSON with summary stats
+```
+
+### Watch for Errors in Real-Time
+
+```bash
+bdg console --follow                 # Live streaming (like tail -f)
+```
+
+### List All Console Messages
+
+```bash
+bdg console --list                   # All messages chronologically
+bdg console --list --last 50         # Last 50 messages
+```
+
+### Get Message Details with Stack Trace
+
+```bash
+bdg details console 0                # Full details for first message
 ```
 
 ### Count Console Messages by Type
