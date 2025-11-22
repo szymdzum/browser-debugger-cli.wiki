@@ -2,16 +2,24 @@
 
 Common workflows and automation patterns.
 
+## Best Practices
+
+**Prefer high-level commands** when available:
+- Use `bdg dom eval` instead of `bdg cdp Runtime.evaluate`
+- Use `bdg network getCookies` instead of `bdg cdp Network.getCookies`
+- Use `bdg dom` commands for DOM interaction (they handle waiting automatically)
+
+**Use `--json` flag** when piping to `jq` for explicit JSON output.
+
+**Automatic waiting**: `bdg dom click`, `bdg dom fill`, and `bdg dom pressKey` automatically wait for page stability - no `sleep` needed in most cases.
+
 ## Web Scraping
 
 ### Extract All Links
 
 ```bash
 bdg https://example.com
-bdg cdp Runtime.evaluate --params '{
-  "expression": "Array.from(document.querySelectorAll(\"a\")).map(a => ({text: a.textContent.trim(), href: a.href}))",
-  "returnByValue": true
-}' | jq '.result.value'
+bdg dom eval "Array.from(document.querySelectorAll('a')).map(a => ({text: a.textContent.trim(), href: a.href}))"
 bdg stop
 ```
 
@@ -19,11 +27,8 @@ bdg stop
 
 ```bash
 bdg https://example.com
-bdg cdp Runtime.evaluate --params '{"expression":"document.title","returnByValue":true}'
-bdg cdp Runtime.evaluate --params '{
-  "expression": "document.querySelector(\"meta[name=description]\")?.content",
-  "returnByValue": true
-}'
+bdg dom eval "document.title"
+bdg dom eval "document.querySelector('meta[name=description]')?.content"
 ```
 
 ### Screenshot with Custom Viewport
@@ -44,9 +49,8 @@ bdg dom screenshot mobile.png
 bdg https://app.example.com/login
 bdg dom fill "#username" "admin"
 bdg dom fill "#password" "secret"
-bdg dom click "#login-btn"
-# Wait for redirect
-sleep 2
+bdg dom click "#login-btn"  # Automatically waits for navigation/stability
+# Verify logged in
 bdg dom eval "window.location.href"
 ```
 
@@ -55,8 +59,7 @@ bdg dom eval "window.location.href"
 ```bash
 bdg https://example.com
 bdg dom fill "#search" "query"
-bdg dom pressKey "#search" Enter
-sleep 1
+bdg dom pressKey "#search" Enter  # Automatically waits for stability
 bdg dom query ".result-item" --json | jq '.count'
 ```
 
@@ -125,7 +128,7 @@ bdg dom a11y query role=heading --json | jq '.nodes[] | {level: .properties.leve
 ```bash
 bdg https://example.com
 bdg cdp Performance.enable
-bdg cdp Performance.getMetrics | jq '.metrics[] | select(.name | contains("Heap"))'
+bdg cdp Performance.getMetrics --json | jq '.metrics[] | select(.name | contains("Heap"))'
 ```
 
 ### Trace Page Load
@@ -162,13 +165,14 @@ done
 ### Get All Cookies
 
 ```bash
-bdg cdp Network.getCookies | jq '.cookies'
+bdg network getCookies
+bdg network getCookies --json | jq '.cookies'
 ```
 
 ### Get HttpOnly Cookies
 
 ```bash
-bdg cdp Network.getCookies | jq '.cookies[] | select(.httpOnly)'
+bdg network getCookies --json | jq '.cookies[] | select(.httpOnly)'
 ```
 
 ### Clear Cookies
@@ -204,7 +208,7 @@ set -e
 
 bdg https://example.com --headless
 
-# Run tests
+# Run tests (--json is required for jq)
 bdg dom query ".error" --json | jq -e '.count == 0' || exit 1
 
 # Take evidence screenshot
@@ -235,15 +239,14 @@ done
 ```bash
 bdg https://example.com
 
-# Navigate to another page
+# Navigate to another page (Page.navigate waits for load automatically)
 bdg cdp Page.navigate --params '{"url":"https://example.com/page2"}'
-sleep 2  # Wait for navigation
 
 # Check current URL
 bdg dom eval "window.location.href"
 
-# Go back
-bdg cdp Page.navigate --params '{"url":"https://example.com"}'
+# Alternative: Navigate via JavaScript
+bdg dom eval "window.location.href = 'https://example.com'"
 ```
 
 ### Click Link and Wait for Navigation
@@ -251,9 +254,8 @@ bdg cdp Page.navigate --params '{"url":"https://example.com"}'
 ```bash
 bdg https://example.com
 
-# Click link
+# Click link (automatically waits for navigation and stability)
 bdg dom click "a[href='/about']"
-sleep 2
 
 # Verify new page
 bdg dom eval "document.title"
@@ -279,20 +281,30 @@ done
 
 ```bash
 bdg https://example.com
-bdg cdp Page.getFrameTree | jq '.frameTree'
+bdg cdp Page.getFrameTree --json | jq '.frameTree'
 ```
 
 ### Execute Script in Iframe
 
 ```bash
+# Note: This requires execution context ID, not frame ID
 # Get frame ID first
 FRAME_ID=$(bdg cdp Page.getFrameTree | jq -r '.frameTree.childFrames[0].frame.id')
 
-# Execute in that frame
+# Option 1: Use DOM navigation (simpler for most cases)
+bdg dom eval '
+  const iframe = document.querySelector("iframe");
+  iframe.contentWindow.document.title;
+'
+
+# Option 2: Use CDP with proper context (advanced)
+# First enable Runtime domain, then get execution contexts for the frame
+bdg cdp Runtime.enable
+# Then evaluate in the specific frame using frameId parameter
 bdg cdp Runtime.evaluate --params '{
   "expression": "document.title",
   "returnByValue": true,
-  "contextId": "'$FRAME_ID'"
+  "frameId": "'$FRAME_ID'"
 }'
 ```
 
@@ -343,8 +355,18 @@ bdg dom eval '
 ```bash
 bdg https://react-app.example.com
 
-# Wait for React root
-while ! bdg dom eval 'document.querySelector("#root")._reactRootContainer' --json | jq -e '.result.value != null'; do
+# Method 1: Wait for React DevTools hook (works in dev mode)
+while ! bdg dom eval 'window.__REACT_DEVTOOLS_GLOBAL_HOOK__?.renderers?.size > 0'; do
+  sleep 0.5
+done
+
+# Method 2: Wait for specific element that appears after hydration
+while ! bdg dom query "#dashboard" --json | jq -e '.count > 0'; do
+  sleep 0.5
+done
+
+# Method 3: Check for React 18+ root (Note: internal API, may change)
+while ! bdg dom eval 'document.querySelector("#root")?._reactRootContainer || document.querySelector("#root")?._reactRoot'; do
   sleep 0.5
 done
 
