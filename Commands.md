@@ -263,20 +263,27 @@ bdg details console <index>         # Console message details
 ### Smart Summary (Default)
 
 ```bash
-bdg console                         # Errors/warnings deduplicated with counts
+bdg console                         # Current page: errors/warnings deduplicated
 bdg console --last 50               # Limit to last 50 messages
 bdg console --json                  # JSON with summary stats
 ```
 
-Default view shows:
+Default view shows messages from **current page load only**:
 - Errors and warnings with **deduplication** and occurrence counts
 - Source locations (file:line:col) from stack traces
 - Summary counts for info/debug/other messages
 
+### History (All Navigations)
+
+```bash
+bdg console --history               # All page loads, not just current
+bdg console --history --list        # Full history chronologically
+```
+
 ### Chronological List
 
 ```bash
-bdg console --list                  # All messages in order
+bdg console --list                  # All messages in order (current page)
 bdg console --list --last 100       # Last 100 messages
 ```
 

@@ -187,8 +187,9 @@ bdg cdp Network.clearBrowserCookies
 
 ```bash
 bdg https://example.com
-bdg console                          # Errors/warnings deduplicated with counts
+bdg console                          # Current page: errors/warnings deduplicated
 bdg console --json                   # JSON with summary stats
+bdg console --history                # All page loads (if you navigated)
 ```
 
 ### Watch for Errors in Real-Time

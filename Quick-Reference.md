@@ -37,8 +37,9 @@ bdg tail                     # Live updates
 
 ### Console
 ```bash
-bdg console                  # Smart summary (errors/warnings deduplicated)
+bdg console                  # Current page: errors/warnings deduplicated
 bdg console --list           # All messages chronologically
+bdg console --history        # All page loads (not just current)
 bdg console --follow         # Live streaming
 ```
 
