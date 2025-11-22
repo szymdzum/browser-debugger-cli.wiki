@@ -53,13 +53,19 @@ Returns complete CLI schema with all commands, flags, defaults, and exit codes.
 | **80-89** | **User Input** | Fix input before retry |
 | 80 | Invalid URL | Malformed URL |
 | 81 | Invalid Arguments | Bad command arguments |
+| 82 | Permission Denied | Insufficient permissions |
 | 83 | Resource Not Found | Target doesn't exist |
-| 85 | Session Required | No active session |
-| 86 | Daemon Running | Session already active |
-| **100-119** | **Software** | May retry |
+| 84 | Resource Already Exists | Duplicate resource |
+| 85 | Resource Busy | Resource is locked or busy |
+| 86 | Daemon Already Running | Session already active |
+| **100-119** | **Software** | May retry with backoff |
 | 100 | Chrome Launch | Chrome failed to start |
 | 101 | CDP Connection | WebSocket failed |
 | 102 | CDP Timeout | Operation timed out |
+| 103 | Session File Error | File read/write failed |
+| 104 | Unhandled Exception | Internal error |
+| 105 | Signal Handler Error | Signal handling failed |
+| 110 | Software Error | Generic software error |
 
 ### Agent Decision Logic
 

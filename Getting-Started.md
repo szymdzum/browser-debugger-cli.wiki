@@ -2,6 +2,11 @@
 
 ## Installation
 
+### Requirements
+
+- **Node.js**: 20.0.0 or higher
+- **Chrome/Chromium**: Latest stable version recommended
+
 ```bash
 npm install -g browser-debugger-cli@alpha
 ```
@@ -105,7 +110,10 @@ By default, bdg waits for pages to fully load using three signals:
 2. Network goes quiet (200ms without new requests)
 3. DOM stops changing (300ms without mutations)
 
-Skip with `--no-wait` for immediate connection.
+Skip waiting with `--no-wait` for immediate connection. Use this when:
+- Connecting to an already-loaded page
+- Testing static HTML files
+- You need immediate control without waiting for page load
 
 ## Session Files
 
@@ -118,6 +126,22 @@ bdg stores data in `~/.bdg/`:
 | `session.meta.json` | Session metadata |
 | `session.json` | Final output (written on stop) |
 | `chrome-profile/` | Chrome user data |
+
+### Example session.json Structure
+
+```json
+{
+  "url": "https://example.com",
+  "startTime": "2025-01-01T00:00:00.000Z",
+  "endTime": "2025-01-01T00:05:30.000Z",
+  "network": {
+    "requests": [...],
+    "summary": { "total": 42, "failed": 0 }
+  },
+  "console": { "messages": [...] },
+  "performance": { "metrics": {...} }
+}
+```
 
 ## Next Steps
 

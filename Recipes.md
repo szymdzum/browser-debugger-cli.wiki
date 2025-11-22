@@ -227,3 +227,243 @@ for url in "${urls[@]}"; do
   bdg stop
 done
 ```
+
+## Multi-Page Navigation
+
+### Navigate Through Pages
+
+```bash
+bdg https://example.com
+
+# Navigate to another page
+bdg cdp Page.navigate --params '{"url":"https://example.com/page2"}'
+sleep 2  # Wait for navigation
+
+# Check current URL
+bdg dom eval "window.location.href"
+
+# Go back
+bdg cdp Page.navigate --params '{"url":"https://example.com"}'
+```
+
+### Click Link and Wait for Navigation
+
+```bash
+bdg https://example.com
+
+# Click link
+bdg dom click "a[href='/about']"
+sleep 2
+
+# Verify new page
+bdg dom eval "document.title"
+```
+
+### Handle SPA Navigation
+
+```bash
+bdg https://app.example.com
+
+# For React Router/Vue Router apps
+bdg dom click "[href='/dashboard']"
+
+# Wait for route change
+while ! bdg dom query "#dashboard" --json | jq -e '.count > 0'; do
+  sleep 0.5
+done
+```
+
+## Working with Iframes
+
+### List All Frames
+
+```bash
+bdg https://example.com
+bdg cdp Page.getFrameTree | jq '.frameTree'
+```
+
+### Execute Script in Iframe
+
+```bash
+# Get frame ID first
+FRAME_ID=$(bdg cdp Page.getFrameTree | jq -r '.frameTree.childFrames[0].frame.id')
+
+# Execute in that frame
+bdg cdp Runtime.evaluate --params '{
+  "expression": "document.title",
+  "returnByValue": true,
+  "contextId": "'$FRAME_ID'"
+}'
+```
+
+### Query Elements Across Frames
+
+```bash
+# Main frame
+bdg dom query "button"
+
+# For iframe content, use CDP directly
+bdg cdp DOM.getDocument
+bdg cdp DOM.querySelector --params '{"nodeId":1,"selector":"iframe"}'
+```
+
+## Shadow DOM
+
+### Pierce Shadow DOM
+
+```bash
+bdg https://app.example.com
+
+# Use CDP to pierce shadow roots
+bdg cdp DOM.getDocument
+
+# Query with piercing selector (if supported)
+bdg dom eval '
+  document.querySelector("my-component")
+    .shadowRoot.querySelector("button")
+    .textContent
+'
+```
+
+### Interact with Shadow DOM Elements
+
+```bash
+# Get element via JavaScript
+bdg dom eval '
+  const component = document.querySelector("my-component");
+  const button = component.shadowRoot.querySelector("button");
+  button.click();
+'
+```
+
+## Framework-Specific Patterns
+
+### React: Wait for Hydration
+
+```bash
+bdg https://react-app.example.com
+
+# Wait for React root
+while ! bdg dom eval 'document.querySelector("#root")._reactRootContainer' --json | jq -e '.result.value != null'; do
+  sleep 0.5
+done
+
+# Now safe to interact
+bdg dom query "button"
+```
+
+### React: Get Component State
+
+```bash
+# Access React internals (dev mode only)
+bdg dom eval '
+  const element = document.querySelector("#app");
+  const fiber = Object.keys(element).find(k => k.startsWith("__reactFiber"));
+  element[fiber].memoizedState;
+'
+```
+
+### Vue: Check Reactive Data
+
+```bash
+bdg dom eval '
+  const app = document.querySelector("#app").__vue__;
+  app.$data;
+'
+```
+
+### Angular: Wait for Bootstrap
+
+```bash
+bdg https://angular-app.example.com
+
+# Wait for Angular to be ready
+while ! bdg dom eval 'typeof ng !== "undefined"' --json | jq -e '.result.value == true'; do
+  sleep 0.5
+done
+```
+
+## File Upload/Download
+
+### Simulate File Upload
+
+```bash
+bdg https://example.com/upload
+
+# Set file input value (limited - files must be accessible to Chrome)
+bdg cdp DOM.setFileInputFiles --params '{
+  "files": ["/path/to/file.txt"],
+  "nodeId": 123
+}'
+```
+
+### Monitor Downloads
+
+```bash
+bdg https://example.com
+
+# Enable download tracking
+bdg cdp Browser.setDownloadBehavior --params '{
+  "behavior": "allow",
+  "downloadPath": "/tmp/downloads"
+}'
+
+# Click download link
+bdg dom click "a[download]"
+
+# Monitor download events via CDP
+bdg cdp Browser.downloadWillBegin
+```
+
+## Advanced Patterns
+
+### Intercept Network Requests
+
+```bash
+bdg https://example.com
+
+# Enable fetch interception
+bdg cdp Fetch.enable --params '{"patterns":[{"urlPattern":"*"}]}'
+
+# Pause requests
+bdg cdp Fetch.requestPaused
+
+# Modify or continue
+bdg cdp Fetch.continueRequest --params '{"requestId":"..."}'
+```
+
+### Emulate Mobile Device
+
+```bash
+bdg https://example.com
+
+bdg cdp Emulation.setDeviceMetricsOverride --params '{
+  "width": 375,
+  "height": 812,
+  "deviceScaleFactor": 3,
+  "mobile": true
+}'
+
+bdg cdp Emulation.setUserAgentOverride --params '{
+  "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 14_0 like Mac OS X) AppleWebKit/605.1.15"
+}'
+```
+
+### Capture Video (Advanced)
+
+```bash
+bdg https://example.com --headless
+
+# Start screencast
+bdg cdp Page.startScreencast --params '{
+  "format": "png",
+  "quality": 80,
+  "maxWidth": 1920,
+  "maxHeight": 1080
+}'
+
+# Perform actions...
+
+# Stop screencast
+bdg cdp Page.stopScreencast
+```

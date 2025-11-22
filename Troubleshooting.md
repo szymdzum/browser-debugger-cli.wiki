@@ -17,7 +17,7 @@ bdg cleanup --aggressive
 
 ### "Session not found" / "No active session"
 
-**Symptom:** Commands fail with exit code 85.
+**Symptom:** Commands fail with exit code 83 (Resource Not Found).
 
 **Solution:**
 ```bash
@@ -223,19 +223,85 @@ bdg example.com
 | 1 | Generic error | Check stderr |
 | 80 | Invalid URL | Fix URL format |
 | 81 | Invalid arguments | Check command syntax |
-| 83 | Not found | Check selector/resource |
-| 85 | No session | Start with `bdg <url>` |
-| 86 | Daemon running | Run `bdg cleanup --force` |
+| 82 | Permission denied | Check file/directory permissions |
+| 83 | Resource not found | Check selector/resource exists |
+| 84 | Resource already exists | Remove duplicate or use different name |
+| 85 | Resource busy | Resource is locked, wait or cleanup |
+| 86 | Daemon already running | Run `bdg cleanup --force` |
 | 100 | Chrome launch failed | Check Chrome installation |
 | 101 | CDP connection failed | Check Chrome is running |
 | 102 | CDP timeout | Increase timeout or use `--no-wait` |
+| 103 | Session file error | Check ~/.bdg/ permissions |
+| 104 | Unhandled exception | Report bug with details |
+| 105 | Signal handler error | Restart session |
+| 110 | Software error | Check logs, report bug |
+
+## Additional Issues
+
+### Chrome Version Incompatibility
+
+**Symptom:** CDP commands fail with unexpected errors.
+
+**Solution:**
+```bash
+# Check Chrome version
+google-chrome --version  # Linux
+/Applications/Google\ Chrome.app/Contents/MacOS/Google\ Chrome --version  # macOS
+
+# Update to latest stable Chrome
+brew upgrade --cask google-chrome  # macOS
+```
+
+### SSL Certificate Errors
+
+**Symptom:** Can't connect to HTTPS sites with self-signed certificates.
+
+**Solution:**
+```bash
+# Add Chrome flag to ignore cert errors (use with caution)
+bdg https://localhost:3000 --chrome-ws-url "ws://localhost:9222/..."
+# Or use Chrome's --ignore-certificate-errors flag manually
+```
+
+### Memory Issues with Long Sessions
+
+**Symptom:** Chrome becomes slow or crashes during long sessions.
+
+**Solutions:**
+1. Increase Chrome memory limits (advanced)
+2. Restart session periodically:
+   ```bash
+   bdg stop
+   bdg cleanup --force
+   bdg example.com
+   ```
+3. Use `--compact` to reduce memory usage:
+   ```bash
+   bdg example.com --compact
+   ```
+
+### CORS Issues
+
+**Symptom:** Local file:// URLs or CORS errors.
+
+**Workaround:**
+```bash
+# For local files, use a local server instead
+python3 -m http.server 8000
+bdg localhost:8000
+
+# CORS errors are browser-enforced, bdg can't bypass them
+# Use a development proxy or CORS-enabled server
+```
 
 ## Getting Help
 
 1. Check `bdg --help` for command syntax
 2. Use `bdg status --verbose` for diagnostics
-3. [Open an issue](https://github.com/szymdzum/browser-debugger-cli/issues) with:
+3. Search existing [issues](https://github.com/szymdzum/browser-debugger-cli/issues)
+4. Open a new issue with:
    - bdg version (`bdg --version`)
+   - Node.js version (`node --version`)
    - OS and version
    - Full error output
    - Steps to reproduce

@@ -10,13 +10,15 @@ Chrome DevTools Protocol in your terminal. **Designed for AI agents** and develo
 | **[Commands](Commands)** | Complete command reference |
 | **[For AI Agents](For-AI-Agents)** | Agent-friendly design, exit codes, discovery patterns |
 | **[Recipes](Recipes)** | Common workflows and automation patterns |
+| **[Quick Reference](Quick-Reference)** | Fast lookup: exit codes, patterns, quick fixes |
+| **[Architecture](Architecture)** | How bdg works: daemon, IPC, session lifecycle |
 | **[Troubleshooting](Troubleshooting)** | Common issues and solutions |
 
 ## Why bdg?
 
 | | bdg | Puppeteer/Playwright | Chrome DevTools MCP |
 |---|-----|---------------------|---------------------|
-| **CDP coverage** | All 300+ methods | Via CDPSession API | 28 curated tools |
+| **CDP coverage** | All 644 methods | Via CDPSession API | 28 curated tools |
 | **Self-documenting** | `--list`, `--search`, `--describe` | External docs | Fixed descriptions |
 | **Discovery** | Search methods by keyword | Know what you need | Browse tool list |
 | **Interface** | CLI, immediate | Write code first | MCP server + client |
@@ -49,7 +51,7 @@ bdg stop
 
 ## Key Features
 
-- **Full CDP Access**: All 300+ protocol methods, not a subset
+- **Full CDP Access**: All 644 protocol methods (53 domains), not a subset
 - **Self-Documenting**: Discover capabilities via `--list`, `--search`, `--describe`
 - **Agent-Friendly**: Semantic exit codes, JSON output, predictable behavior
 - **Token Efficient**: Semantic DOM output reduces tokens by 70-99%
