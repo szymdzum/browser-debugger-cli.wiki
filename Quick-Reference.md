@@ -89,6 +89,15 @@ bdg console --history        # All page loads (not just current)
 bdg console --follow         # Live streaming
 ```
 
+**Object Expansion:** Objects in console output are automatically expanded:
+```
+# Instead of: User: [object Object]
+# You get:    User: {name: "John", roles: ["admin", "user"]}
+```
+- Nested objects expanded up to 3 levels deep
+- Arrays show contents: `[1, 2, 3]` instead of `Array(3)`
+- Special types: Date, RegExp, Error, Map, Set
+
 ### Output
 ```bash
 bdg <command> --json         # JSON output
