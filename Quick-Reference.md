@@ -31,9 +31,55 @@ bdg dom click 0              # Click element
 ### Monitoring
 ```bash
 bdg peek                     # Quick snapshot
-bdg peek --network           # Network only
+bdg peek --network           # Network only (deprecated)
 bdg tail                     # Live updates
 ```
+
+### Network Filtering (NEW)
+```bash
+bdg network list                              # List all requests
+bdg network list --filter "status-code:>=400" # Failed requests
+bdg network list --filter "domain:api.*"      # Filter by domain
+bdg network list --filter "method:POST"       # Filter by method
+bdg network list --preset errors              # Use preset
+bdg network list --preset api                 # XHR/Fetch only
+bdg network list --follow                     # Live streaming
+bdg network har out.har --filter "status-code:>=400"  # Export filtered
+```
+
+### Filter Syntax
+```bash
+# Filter types
+status-code:>=400            # HTTP status (=, >=, <=, >, <)
+domain:api.*                 # Domain with wildcards
+method:POST                  # HTTP method
+mime-type:application/json   # MIME type
+resource-type:XHR,Fetch      # CDP resource type
+larger-than:100KB            # Size threshold
+has-response-header:cookie   # Header presence
+is:from-cache                # Cached responses
+is:running                   # Pending requests
+scheme:https                 # URL scheme
+
+# Negation (use = syntax to avoid CLI conflicts)
+--filter="-domain:cdn.*"     # Exclude domain
+--filter="!method:GET"       # Exclude method
+
+# Combined (AND logic)
+--filter="domain:api.* status-code:>=400"
+```
+
+### Presets
+| Preset | Filter |
+|--------|--------|
+| `errors` | `status-code:>=400` |
+| `api` | `resource-type:XHR,Fetch` |
+| `large` | `larger-than:1MB` |
+| `cached` | `is:from-cache` |
+| `documents` | `resource-type:Document` |
+| `media` | `resource-type:Image,Media` |
+| `scripts` | `resource-type:Script` |
+| `pending` | `is:running` |
 
 ### Console
 ```bash
@@ -176,11 +222,11 @@ bdg cdp Network.getCookies | jq '.cookies[]'
 # Count elements
 bdg dom query "button" --json | jq '.count'
 
-# Filter by status
-bdg peek --network --json | jq '.data.network[] | select(.status >= 400)'
+# Filter by status (use network list instead)
+bdg network list --filter "status-code:>=400" --json | jq '.data[]'
 
 # Get all URLs
-bdg peek --network --json | jq '.data.network[].url'
+bdg network list --json | jq '.data[].url'
 
 # Extract specific field
 bdg status --json | jq '.data.chrome.wsUrl'
