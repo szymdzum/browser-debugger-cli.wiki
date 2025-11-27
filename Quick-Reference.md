@@ -28,7 +28,7 @@ bdg dom fill 0 "value"       # Fill input
 bdg dom click 0              # Click element
 ```
 
-### Screenshots (NEW)
+### Screenshots
 ```bash
 bdg dom screenshot out.png              # Auto-resize for Claude Vision (~3k tokens)
 bdg dom screenshot out.png --no-resize  # Full resolution (may be 300k+ tokens)
@@ -53,7 +53,7 @@ bdg peek --network           # Network only (deprecated)
 bdg tail                     # Live updates
 ```
 
-### Network Filtering (NEW)
+### Network Filtering
 ```bash
 bdg network list                              # List all requests
 bdg network list --filter "status-code:>=400" # Failed requests
