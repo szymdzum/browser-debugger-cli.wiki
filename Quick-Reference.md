@@ -28,6 +28,24 @@ bdg dom fill 0 "value"       # Fill input
 bdg dom click 0              # Click element
 ```
 
+### Screenshots (NEW)
+```bash
+bdg dom screenshot out.png              # Auto-resize for Claude Vision (~3k tokens)
+bdg dom screenshot out.png --no-resize  # Full resolution (may be 300k+ tokens)
+bdg dom screenshot out.png --scroll "#footer"  # Scroll to element, capture viewport
+bdg dom screenshot out.png --no-full-page      # Viewport only (no scroll)
+```
+
+**Auto-resize behavior:**
+- Scales to 1568px max edge (Claude Vision optimal)
+- Tall pages (>3:1 aspect ratio) → viewport fallback with `warning` field
+- Token estimate included in JSON output (`finalTokens`)
+
+**Footer selectors vary by site:**
+- Wikipedia: `#footer`
+- Amazon: `#navFooter`
+- Generic: `footer`
+
 ### Monitoring
 ```bash
 bdg peek                     # Quick snapshot
@@ -180,6 +198,8 @@ Command fails?
 | Stale session | `bdg cleanup --aggressive` |
 | Slow page load | `bdg <url> --no-wait` |
 | Missing network data | `bdg cdp Page.reload` |
+| Screenshot too many tokens | Use default (auto-resize) not `--no-resize` |
+| Scroll selector not found | Check site-specific ID (e.g., `#footer` vs `#navFooter`) |
 
 ## Discovery Workflow
 
@@ -227,6 +247,9 @@ bdg cdp Network.getCookies
 ```bash
 # Extract cookies
 bdg cdp Network.getCookies | jq '.cookies[]'
+
+# Screenshot token cost
+bdg dom screenshot out.png --json | jq '{tokens: .finalTokens, size: .size, warning: .warning}'
 
 # Count elements
 bdg dom query "button" --json | jq '.count'
