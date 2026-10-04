@@ -4,376 +4,171 @@ Understanding how bdg works under the hood.
 
 ## Overview
 
-bdg uses a **daemon-based architecture** with these key components:
+bdg has two processes. The **daemon is the session**: it owns Chrome, the CDP connection and the collected telemetry, and it exits when the session ends.
+
+```text
+CLI Command → Unix Socket → Daemon (= the session: Chrome + CDP connection)
+```
 
 ```
 ┌─────────────────────────────────────────────────────────┐
 │  CLI Process (bdg command)                              │
 │  - Parses arguments                                     │
-│  - Connects to daemon via Unix socket                   │
-│  - Formats and displays output                          │
+│  - Sends one request over the Unix socket               │
+│  - Formats output (human or JSON envelope), exits       │
 └─────────────────────────────────────────────────────────┘
                         │
-                        │ IPC (Unix Domain Socket)
+                        │ IPC (Unix domain socket, ~/.bdg/daemon.sock)
                         ▼
 ┌─────────────────────────────────────────────────────────┐
-│  Daemon Process (background)                            │
-│  - Manages Chrome instance                              │
-│  - Maintains WebSocket to CDP                           │
-│  - Collects telemetry (network, console, etc.)          │
-│  - Handles commands from CLI                            │
+│  Daemon Process (background, one per session)           │
+│  - Launches Chrome (or attaches via --chrome-ws-url)    │
+│  - Holds the CDP WebSocket                              │
+│  - Collects network and console telemetry               │
+│  - Runs DOM, page, network and CDP commands             │
 └─────────────────────────────────────────────────────────┘
                         │
-                        │ WebSocket (CDP)
+                        │ WebSocket (Chrome DevTools Protocol)
                         ▼
 ┌─────────────────────────────────────────────────────────┐
 │  Chrome Browser                                         │
-│  - Launched with --remote-debugging-port=9222           │
-│  - Exposes Chrome DevTools Protocol                     │
-│  - Executes commands (DOM, Network, Page, etc.)         │
+│  - Started with a remote debugging port (default 9222)  │
+│  - Page, iframes and workers are attached as targets    │
 └─────────────────────────────────────────────────────────┘
 ```
 
 ## Why a Daemon?
 
-### Problems Without a Daemon
-- **Connection overhead**: Every command would need to connect to Chrome
-- **Lost context**: No persistent state between commands
-- **No background collection**: Can't capture network/console events passively
-
-### Benefits of Daemon Architecture
-1. **Fast commands**: CLI connects to daemon instantly via Unix socket
-2. **Persistent state**: Maintains Chrome connection and telemetry across commands
-3. **Continuous monitoring**: Captures network, console, and other events in background
-4. **Session isolation**: Each session is independent with its own daemon
+- **Fast commands**: each `bdg` command connects to an already-open session over a local socket instead of launching or reconnecting to Chrome
+- **Persistent state**: one Chrome connection and one page across commands, plus the element indices from your last query
+- **Background collection**: network requests and console messages are recorded while you work, ready for `peek`, `network list`, `console`, `details` and HAR export
 
 ## Session Lifecycle
 
-### 1. Session Start (`bdg <url>`)
+### 1. Start (`bdg <url>`)
 
-```bash
-bdg https://example.com
-```
+`bdg <url>` is the **only** command that starts a session.
 
-**What happens:**
-1. CLI checks if daemon is already running (`~/.bdg/daemon.pid`)
-2. If not, spawns daemon process
-3. Daemon launches Chrome with CDP enabled
-4. Daemon connects to Chrome via WebSocket
-5. Daemon navigates to URL and waits for page load
-6. CLI disconnects, daemon continues running in background
+1. The CLI checks the session directory and whether a session is already running (`daemon.sock` accepts connections). If so, it exits 84 and reports it
+2. It spawns the daemon, which claims `daemon.sock` atomically, so two concurrent starts can never create two sessions
+3. The daemon launches Chrome (or attaches to the one given with `--chrome-ws-url`) and connects over CDP
+4. It opens the URL and waits until the page is ready: the `load` event, then network (200 ms) and DOM (300 ms) quiet at the same time
+5. The CLI prints the result and exits; the daemon keeps running
 
-**Files created:**
-- `~/.bdg/daemon.pid` - Daemon process ID
-- `~/.bdg/daemon.sock` - Unix socket for IPC
-- `~/.bdg/session.meta.json` - Session metadata
-- `~/.bdg/chrome-profile/` - Chrome user data directory
+A URL that cannot be loaded fails with exit 80 and leaves no session behind. Ctrl-C or SIGTERM during the start cancels it (exit 130 / 143) and closes Chrome.
 
 ### 2. Running Commands (`bdg dom query "button"`)
 
-```bash
-bdg dom query "button"
-```
+1. The CLI connects to `daemon.sock` and sends the request
+2. The daemon runs it against the page through CDP
+3. The CLI prints the answer and exits
 
-**What happens:**
-1. CLI connects to daemon via Unix socket (`~/.bdg/daemon.sock`)
-2. CLI sends command request as JSON
-3. Daemon executes CDP command(s)
-4. Daemon sends response back to CLI
-5. CLI formats and displays result
-6. CLI disconnects
+Without a session, every command except `bdg <url>`, `status` and `cleanup` exits 83 ("No active session") and starts nothing. While a session is still starting, other commands exit 85.
 
-**Performance:**
-- Connection time: <10ms (Unix socket)
-- No Chrome launch overhead
-- Shared state (DOM cache, etc.)
+If the daemon or the page stops answering, commands give up after about 10 seconds (session) or 20-25 seconds (a page kept busy by a script, whose scripts are then terminated) and exit 102 instead of hanging.
 
 ### 3. Background Collection
 
-While daemon runs, it continuously collects:
-- **Network requests**: All HTTP/XHR/Fetch activity
-- **Console messages**: Logs, warnings, errors
-- **Performance metrics**: Load times, resource sizes
-- **CDP events**: Page navigation, DOM mutations, etc.
+While the session runs, the daemon records:
+- **Network requests**: documents, XHR/Fetch, scripts, WebSockets (with messages), including requests of iframes and workers
+- **Console messages**: page logs, browser messages (failed loads, CORS, security), iframes and workers
 
-This data is available via:
-- `bdg peek` - Snapshot of collected data
-- `bdg tail` - Live streaming updates
-- `bdg session.json` - Final output after `bdg stop`
+Tracking and ad domains, binary bodies and bodies over `--max-body-size` are skipped unless `--all` is used.
 
-### 4. Session Stop (`bdg stop`)
+The data is available through `peek`, `tail`, `network list`, `console`, `details` and `network har`. It lives in the daemon's memory only and is **discarded when the session ends**: export a HAR before `bdg stop`.
 
-```bash
-bdg stop
-```
+### 4. Stop (`bdg stop`)
 
-**What happens:**
-1. CLI sends stop command to daemon
-2. Daemon writes final telemetry to `~/.bdg/session.json`
-3. Daemon closes Chrome connection
-4. Daemon exits gracefully
-5. Chrome window closes (unless `--kill-chrome` not used)
+1. The CLI asks the daemon to stop
+2. The daemon closes Chrome gracefully (so a `--user-data-dir` profile keeps recent cookies and storage), falling back to signals if needed
+3. The daemon removes its session files and exits
 
-**Files written:**
-- `~/.bdg/session.json` - Complete session data
+The session also ends when `--timeout` is reached, when Chrome crashes or when its page is closed. `bdg status` then reports why (from `last-session.json`).
 
-**Files cleaned:**
-- `~/.bdg/daemon.pid`
-- `~/.bdg/daemon.sock`
-- `~/.bdg/session.meta.json`
+## Session Files
+
+All in `~/.bdg/` (override with `BDG_SESSION_DIR`; each directory holds at most one session):
+
+| File | Purpose |
+|------|---------|
+| `daemon.sock` | Unix socket; the **only** liveness signal: connectable = session running |
+| `daemon.pid` | Daemon PID (informational; verified by command line before any signal) |
+| `session.meta.json` | Session metadata: Chrome PID, CDP port, target |
+| `chrome.pid` | Chrome launched by bdg, kept until Chrome is confirmed dead (crash recovery) |
+| `daemon.log` | Daemon output, appended across sessions, rotated above 5 MB |
+| `last-session.json` | How the last session ended (crash, page closed, timeout) |
+| `query-cache.json` | Element indices from `dom query` / `dom form` / `a11y query` |
+| `port.txt` | CDP port reused by the next session while it is free |
+| `chrome-profile/` | Chrome user data directory (default profile) |
+
+## Crash Recovery
+
+If the daemon is killed, its files and possibly its Chrome are left behind:
+
+- `bdg status`, `bdg cleanup` and the next `bdg <url>` remove stale files
+- An orphaned Chrome is closed only if its command line carries the session-directory marker bdg adds at launch, so bdg never kills a Chrome it did not start
+- `bdg cleanup --force` also kills a daemon that is still running but stuck, together with its Chrome
 
 ## Inter-Process Communication (IPC)
 
-### Unix Domain Sockets
+bdg uses a **Unix domain socket** rather than TCP:
 
-bdg uses **Unix domain sockets** for IPC instead of TCP:
-
-**Why Unix sockets?**
-- **Fast**: No TCP overhead, ~10x faster than localhost TCP
-- **Secure**: Filesystem permissions, no network exposure
-- **Reliable**: No port conflicts, EADDRINUSE errors
-
-**Location:** `~/.bdg/daemon.sock`
+- **Fast**: no TCP overhead
+- **Private**: protected by filesystem permissions, no network exposure
+- **Single instance**: the socket file doubles as the session lock
 
 **Platform support:**
-- ✅ macOS, Linux: Native support
-- ✅ Windows WSL: Works inside WSL
-- ❌ Native Windows: Not supported (no Unix sockets)
+- macOS, Linux: native
+- Windows: inside WSL only
 
-### IPC Protocol
-
-CLI ↔ Daemon communication uses JSON messages:
-
-**Request:**
-```json
-{
-  "command": "dom.query",
-  "params": {
-    "selector": "button"
-  }
-}
-```
-
-**Response:**
-```json
-{
-  "success": true,
-  "data": {
-    "elements": [...],
-    "count": 5
-  }
-}
-```
-
-**Error:**
-```json
-{
-  "success": false,
-  "error": "Element not found",
-  "exitCode": 83
-}
-```
+Requests and responses are newline-delimited JSON. The CLI turns every response into the public JSON envelope (`{ version, success, data }` or `{ version, success: false, error, exitCode, suggestion? }`) or into human output. Errors keep their semantic exit code from the daemon to the CLI's exit status.
 
 ## Chrome DevTools Protocol (CDP)
 
-### WebSocket Connection
+The daemon holds one WebSocket to the page target. It also attaches to iframes and workers, so their network traffic and console messages are captured and cross-origin iframes can be evaluated in (`bdg dom eval --frame`).
 
-Daemon connects to Chrome via WebSocket:
-
-1. Chrome launches with `--remote-debugging-port=9222`
-2. Chrome exposes WebSocket at `ws://localhost:9222/devtools/page/<id>`
-3. Daemon connects and maintains persistent WebSocket
-4. All CDP commands flow through this connection
-
-### CDP Domains
-
-CDP organizes functionality into **53 domains**:
-- **Page**: Navigation, screenshots, lifecycle
-- **DOM**: Query, modify, events
-- **Network**: Requests, responses, cookies
-- **Runtime**: JavaScript execution
-- **Performance**: Metrics, tracing
-- etc.
-
-bdg provides **full CDP access** - all 644 methods across all domains.
-
-### Event Handling
-
-Daemon subscribes to CDP events for background collection:
-
-```javascript
-// Network events
-Network.requestWillBeSent
-Network.responseReceived
-Network.loadingFinished
-
-// Console events
-Runtime.consoleAPICalled
-Log.entryAdded
-
-// Page events
-Page.frameNavigated
-Page.loadEventFired
-```
+bdg exposes **all 675 methods in 59 domains** through `bdg cdp`; high-level commands (`dom`, `page`, `network`, `console`) are built on the same connection. A few methods that would break the session (`Page.close`, `Browser.close`) are blocked and point to `bdg stop`.
 
 ## Chrome Profile Isolation
 
-### Default Profile
-
-Each session uses an isolated Chrome profile in `~/.bdg/chrome-profile/`:
-
-**Benefits:**
-- No interference with your main Chrome browser
-- Clean state for each session (unless reused)
-- Session cookies, localStorage, etc. are isolated
-
-**Contents:**
-- `Default/` - Chrome user data
-- `Cookies` - Session cookies
-- `Local Storage/` - localStorage data
-- `IndexedDB/` - IndexedDB data
-
-### Custom Profiles
-
-Use `--user-data-dir` for custom profiles:
+By default each session directory uses its own profile in `~/.bdg/chrome-profile/`, separate from your normal browser. Use `--user-data-dir` to choose a profile, e.g. to keep a login across sessions:
 
 ```bash
-# Persistent profile (cookies preserved across sessions)
-bdg https://app.example.com --user-data-dir ~/.bdg/myapp-profile
-
-# Temporary profile
-bdg https://example.com --user-data-dir /tmp/test-profile
+bdg https://app.example.com --user-data-dir ~/.bdg-myapp
 ```
 
-## Page Readiness
-
-By default, bdg waits for pages to be **fully ready** before returning:
-
-### Three Signals
-
-1. **window.onload** fires
-   - HTML parsed, resources loaded
-   - Standard browser readiness
-
-2. **Network idle** (200ms without new requests)
-   - All XHR/Fetch complete
-   - Important for SPAs
-
-3. **DOM stable** (300ms without mutations)
-   - React hydration complete
-   - Dynamic content rendered
-
-### Skipping Wait
-
-Use `--no-wait` to skip:
-
-```bash
-bdg https://example.com --no-wait
-```
-
-**Use when:**
-- Connecting to already-loaded page
-- Testing static HTML
-- You need immediate control
-
-## Daemon Management
-
-### Daemon Lifecycle
-
-- **Starts**: On first `bdg <url>` command
-- **Runs**: In background until `bdg stop`
-- **Survives**: Terminal closes, parent process exits
-- **Stops**: Explicitly via `bdg stop` or `bdg cleanup`
-
-### Cleanup Scenarios
-
-**Normal cleanup:**
-```bash
-bdg stop  # Graceful shutdown
-```
-
-**Stale daemon:**
-```bash
-bdg cleanup --force  # Remove stale files, kill daemon
-```
-
-**Aggressive cleanup:**
-```bash
-bdg cleanup --aggressive  # Kill all Chrome processes too
-```
-
-### Multiple Sessions
-
-**Not supported yet** - only one session at a time:
-- Attempting `bdg <url>` while session active → exit code 86
-- Solution: `bdg stop` or `bdg cleanup --force` first
-
-**Future:** Multi-session support is planned.
+`bdg <url> --chrome-ws-url <ws-url>` attaches to a Chrome you started yourself instead; it keeps running after `bdg stop`.
 
 ## Error Handling
 
-### Semantic Exit Codes
-
-Exit codes follow semantic ranges for automation:
+Exit codes follow semantic ranges:
 
 - **0**: Success
-- **80-89**: User errors (invalid input)
-- **100-119**: Software errors (Chrome, CDP, internal)
+- **80-99**: User errors (input, state, missing resources)
+- **100-119**: Software errors (Chrome, CDP, timeouts, internal)
+- **130 / 143**: Interrupted (Ctrl-C) / terminated (SIGTERM)
 
-See [Quick Reference](Quick-Reference#exit-codes-complete-reference) for complete list.
-
-### Error Propagation
-
-```
-CDP Error → Daemon → IPC → CLI → Exit Code
-```
-
-Example:
-1. Chrome returns "Node not found"
-2. Daemon maps to `RESOURCE_NOT_FOUND`
-3. IPC sends error with `exitCode: 83`
-4. CLI exits with code 83
+See [Quick Reference](Quick-Reference#exit-codes) for the full list.
 
 ## Performance Characteristics
 
-### Command Latency
+Measured on a simple page with Node 22 (v0.8.0):
 
-- **Unix socket connection**: <10ms
-- **CDP command**: 10-100ms (depends on command)
-- **Page load**: 500ms-5s (depends on page)
+| Operation | Time |
+|-----------|------|
+| CLI start (any command) | ~48 ms |
+| `bdg <url>` | ~1.0 s |
+| `bdg page navigate` | ~0.43 s |
+| `bdg stop` | ~0.15 s |
 
-### Memory Usage
-
-- **CLI process**: ~50MB (Node.js overhead)
-- **Daemon process**: ~100MB (Node.js + CDP state)
-- **Chrome process**: 100MB-1GB+ (depends on page)
-
-### Network Overhead
-
-- **IPC**: Zero (Unix socket)
-- **CDP WebSocket**: ~1KB per command
-- **Telemetry**: Grows with session activity
+Chrome's memory use depends on the page. The daemon's memory grows with captured telemetry.
 
 ## Security Considerations
 
-### Local-Only
-
-- Unix socket: Filesystem permissions only
-- Chrome CDP: Bound to localhost:9222
-- No network exposure by default
-
-### Filesystem Permissions
-
-`~/.bdg/` directory:
-- Owned by user
-- Mode 755 (rwxr-xr-x)
-- Socket not world-readable
-
-### Chrome Security
-
-- Separate profile: No access to main browser data
-- No persistence: Cleaned on `bdg cleanup`
-- Sandboxed: Chrome's standard sandbox applies
+- **Local only**: the IPC socket is a file in your session directory; Chrome's debugging port listens on localhost
+- **Separate profile**: no access to your main browser's data unless you point `--user-data-dir` at it
+- **Sandbox**: Chrome's sandbox stays on, except where it cannot work (Docker, root on Linux, or `BDG_NO_SANDBOX=1`)
+- **Terminal safety**: control characters in page-provided text are escaped in human output
 
 ## Related Pages
 

@@ -1,158 +1,163 @@
 # For AI Agents
 
-bdg is designed for autonomous AI agents. This page covers discovery patterns, exit codes, and best practices.
+bdg is designed for autonomous AI agents. This page covers discovery, the JSON envelope, exit codes and recovery.
 
 ## Self-Documenting Discovery
 
-**Agents don't need external docs** - bdg teaches itself:
+**Agents don't need external docs** - bdg describes itself:
 
 ```bash
-# What domains exist?
-bdg cdp --list                              # 53 domains
+# Everything the CLI can do: commands, options, exit codes
+bdg --help --json
+
+# What CDP domains exist?
+bdg cdp --list
 
 # What can Network do?
-bdg cdp Network --list                      # 39 methods
+bdg cdp Network --list
 
 # How do I use this method?
-bdg cdp Network.getCookies --describe       # Full schema + examples
+bdg cdp Network.getCookies --describe       # Parameters, return types, example
 
 # Find methods by keyword
-bdg cdp --search screenshot                 # Find screenshot methods
-bdg cdp --search cookie                     # 14 results
+bdg cdp --search screenshot                 # All domains
+bdg cdp Network --search cookie             # One domain
 ```
 
-### Discovery → Learn → Execute Pattern
+Typos get suggestions: `bdg cdp Netwrk --list` suggests `Network`, `bdg statsu` suggests `bdg status`, `bdg query x` suggests `bdg dom query`.
+
+### Discovery → Learn → Execute
 
 ```bash
-# 1. Discover
-bdg cdp --search storage
-# Returns: Storage.getCookies, Storage.clearDataForOrigin, ...
-
-# 2. Learn
-bdg cdp Storage.getCookies --describe
-# Returns: Parameters, types, examples
-
-# 3. Execute
-bdg cdp Storage.getCookies
+bdg cdp --search storage                    # 1. Discover
+bdg cdp Storage.getCookies --describe       # 2. Learn
+bdg cdp Storage.getCookies                  # 3. Execute
 ```
 
 ### Machine-Readable Help
 
+`bdg --help --json` returns the full command tree (every option with `takesValue` / `required`), all exit codes, task mappings (task → command, with the CDP alternative) and the current runtime state (whether a session is active).
+
 ```bash
-bdg --help --json
+bdg --help --json | jq -r '.exitCodes[] | "\(.code) \(.name)"'
+bdg --help --json | jq '.runtimeState'
 ```
 
-Returns complete CLI schema with all commands, flags, defaults, and exit codes.
+## JSON Envelope
+
+Every command that accepts `--json` (`-j`) prints exactly **one** envelope to stdout. Logs and hints go to stderr, so stdout is always valid JSON.
+
+**Success:**
+```json
+{ "version": "0.8.0", "success": true, "data": { "count": 2, "nodes": [] } }
+```
+
+**Error:**
+```json
+{
+  "version": "0.8.0",
+  "success": false,
+  "error": "The element at index 0 is no longer in the page (it was removed or the page navigated)",
+  "suggestion": "Re-run \"bdg dom query <selector>\" (or \"bdg dom form\") to get fresh indices",
+  "exitCode": 87
+}
+```
+
+- `exitCode` always equals the process exit code
+- Usage errors (unknown option, missing argument) are envelopes too, with exit 81
+- Follow modes (`console -f --json`, `network list -f --json`, `peek -f --json`) print one envelope per update
+- `--json` may come before or after the subcommand (`bdg --json peek` = `bdg peek --json`)
+
+Common paths: `.data.nodes` (`dom query`, `a11y tree`), `.data.requests` (`network list`), `.data.network` / `.data.console` (`peek`), `.data.result` (`dom eval`, `cdp`).
 
 ## Exit Codes
 
-| Code | Category | Meaning |
-|------|----------|---------|
-| 0 | Success | Operation completed |
-| 1 | Generic | Unspecified failure |
-| **80-89** | **User Input** | Fix input before retry |
-| 80 | Invalid URL | Malformed URL |
-| 81 | Invalid Arguments | Bad command arguments |
-| 82 | Permission Denied | Insufficient permissions |
-| 83 | Resource Not Found | Target doesn't exist |
-| 84 | Resource Already Exists | Duplicate resource |
-| 85 | Resource Busy | Resource is locked or busy |
-| 86 | Daemon Already Running | Session already active |
-| **100-119** | **Software** | May retry with backoff |
-| 100 | Chrome Launch | Chrome failed to start |
-| 101 | CDP Connection | WebSocket failed |
-| 102 | CDP Timeout | Operation timed out |
-| 103 | Session File Error | File read/write failed |
-| 104 | Unhandled Exception | Internal error |
-| 105 | Signal Handler Error | Signal handling failed |
-| 110 | Software Error | Generic software error |
+| Code | Name | Meaning |
+|------|------|---------|
+| 0 | SUCCESS | Operation completed |
+| 1 | GENERIC_FAILURE | Unspecified failure |
+| **80-99** | **User errors** | **Fix the input or state; retrying unchanged won't help** |
+| 80 | INVALID_URL | Invalid or unreachable URL |
+| 81 | INVALID_ARGUMENTS | Bad arguments, options or values |
+| 82 | PERMISSION_DENIED | Insufficient permissions |
+| 83 | RESOURCE_NOT_FOUND | No session, no matching element, unknown id |
+| 84 | RESOURCE_ALREADY_EXISTS | A session is already running |
+| 85 | RESOURCE_BUSY | Session still starting or shutting down |
+| 86 | DAEMON_ALREADY_RUNNING | Daemon already running |
+| 87 | STALE_CACHE | Index points at an element that is gone: re-run the query |
+| 88 | NO_FORMS_FOUND | No forms on the page |
+| 89 | FORM_IN_IFRAME | Form is inside an iframe |
+| 90 | RESOURCE_CONFLICT | Conflicts with the current state (e.g. start cancelled by `bdg stop`) |
+| 91 | SCRIPT_ERROR | The script given to `dom eval` threw |
+| **100-119** | **Software errors** | **External or internal failure; may retry** |
+| 100 | CHROME_LAUNCH_FAILURE | Chrome failed to launch (also: port in use) |
+| 101 | CDP_CONNECTION_FAILURE | Could not connect to Chrome |
+| 102 | CDP_TIMEOUT | Timed out, or the page/session did not respond |
+| 103 | SESSION_FILE_ERROR | Session file or directory problem |
+| 104 | UNHANDLED_EXCEPTION | Internal bug |
+| 105 | SIGNAL_HANDLER_ERROR | Signal handling failed |
+| 106 | SESSION_START_FAILURE | Session failed to start |
+| 110 | SOFTWARE_ERROR | Generic software error |
+| **130** | INTERRUPTED | Ctrl-C (a start in progress is cancelled) |
+| **143** | TERMINATED | SIGTERM (a start in progress is cancelled) |
 
 ### Agent Decision Logic
 
 ```bash
-exit_code=$?
-case $exit_code in
-  0)       # Success - proceed
-  80-89)   # User error - don't retry, fix input
-  100-102) # External failure - retry with backoff
+bdg dom click 'button:has-text("Save")' --json > out.json
+case $? in
+  0)       ;;                                   # Success
+  83)      jq -r .suggestion out.json ;;        # No session or no match: read the suggestion
+  87)      bdg dom query "button" ;;            # Stale index: re-query
+  8[0-9]|9[0-9]) jq -r .error out.json ;;       # Other user error: fix input, don't retry blindly
+  102)     sleep 1 ;;                           # Page was busy/frozen: it is usable again, retry
+  10[0-9]|11[0-9]) ;;                           # Other software error: retry with backoff or report
+  130|143) exit ;;                              # Interrupted
 esac
 ```
 
+## Recovery Hints
+
+Errors carry a `suggestion` (JSON) or a second line (human output) with the next step. Examples from real runs:
+
+| Situation | Exit | Suggestion |
+|-----------|------|------------|
+| Command without a session | 83 | `Start a session with: bdg <url>` |
+| Selector matches nothing | 83 | `Verify the CSS selector is correct. Elements inside cross-origin iframes and closed shadow roots are not searched` |
+| Stale index | 87 | `Re-run "bdg dom query <selector>" (or "bdg dom form") to get fresh indices` |
+| Session already running | 84 | `Use the running session (bdg status), or stop it first: bdg stop && bdg <url>` |
+| Page busy with a script | 102 | `The page is usable again; re-run the command` |
+
+Successful human output often ends with **Next steps** (e.g. `bdg dom get 0 --raw` after a query). These are meant to be copy-pasted.
+
+### Quiet Mode
+
+`-q` / `--quiet` hides tips, "Next steps" and "Suggestions" blocks in every command's human output, keeping just the result (warnings such as an HTTP error status are kept). Use it, or `--json`, to save tokens.
+
 ## Token Efficiency
 
-### Semantic DOM (70-99% Reduction)
-
 ```bash
-# Default: semantic output
-bdg dom get "button"
-# [Button] "Submit" (focusable)
-
-# Raw HTML (verbose)
-bdg dom get "button" --raw
-# <button class="btn btn-primary submit-btn" type="submit">Submit</button>
+bdg dom get "h1"                    # [Heading L1] "Login"
+bdg dom get "h1" --raw              # <h1>Login</h1>
+bdg dom query "button" -q           # [0] <button type="submit"> Sign in ...
+bdg dom a11y tree                   # Indented structure, first 50 nodes
+bdg dom screenshot page.png         # Resized to ~1,600 tokens for vision models
 ```
 
-**Real-world example (Wikipedia):**
-
-```bash
-bdg https://en.wikipedia.org/wiki/Main_Page
-bdg dom query "a"
-bdg dom get 0
-# [Link] "Main page" (inferred from DOM)
-```
-
-### Graceful Degradation
-
-When Chrome's accessibility tree returns no data, bdg infers roles from HTML:
-
-| HTML Tag | Inferred Role |
-|----------|---------------|
-| `<a>` | link |
-| `<button>` | button |
-| `<h1>-<h6>` | heading (with level) |
-| `<nav>` | navigation |
-| `<input>` | textbox |
-
-Output shows `(inferred from DOM)` when fallback is used.
+- Semantic output (`[Role] "Name" (properties)`) instead of HTML
+- Previews show the rendered text only; `dom query` lists the first 50 matches
+- Tracking/ad requests and binary bodies are skipped unless `--all`
 
 ## Best Practices
 
-### 1. Use Discovery First
-
-```bash
-bdg cdp --search <keyword>
-bdg cdp <Domain> --list
-bdg cdp <Method> --describe
-```
-
-### 2. Handle Exit Codes
-
-```bash
-if bdg dom query "button"; then
-  # Success
-else
-  case $? in
-    83) echo "Element not found" ;;
-    101) echo "Connection failed" ;;
-  esac
-fi
-```
-
-### 3. Use Cached Indices
-
-```bash
-bdg dom query "input"    # Cache results
-bdg dom get 0            # Use index
-bdg dom fill 0 "value"   # Interact by index
-```
-
-### 4. Compose with Unix Tools
-
-```bash
-bdg cdp Network.getCookies | jq '.cookies[] | select(.httpOnly)'
-bdg dom query "button" --json | jq '.count'
-```
+1. **Discover first**: `bdg --help --json`, `bdg cdp --search <keyword>`, `bdg cdp <Method> --describe`
+2. **Prefer high-level commands** over raw CDP (`dom click` over `Input.dispatchMouseEvent`, `page navigate` over `Page.navigate`): they wait, retry hit-testing and explain failures
+3. **Select by what users see**: `'button:has-text("Save")'`, `:visible`, or `bdg dom a11y query 'role=button name="Save"'`
+4. **Query once, act by index**: `bdg dom query "input"` then `bdg dom fill 0 "value"`; on exit 87 re-query
+5. **Check status before starting**: `bdg status --json | jq .data.active`
+6. **Export before stopping**: `bdg network har capture.har && bdg stop`
+7. **Compose with Unix tools**: `bdg network list --preset errors --json | jq '.data.requests[].url'`
 
 ## Claude Skill
 
-A Claude skill is included at `.claude/skills/bdg/` with workflows and troubleshooting guides.
+A Claude skill for bdg is available in the repository under `.claude/skills/bdg/` (workflows and troubleshooting).

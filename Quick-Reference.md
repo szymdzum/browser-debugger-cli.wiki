@@ -1,90 +1,118 @@
 # Quick Reference
 
-Fast lookup for common tasks, exit codes, and troubleshooting.
+Fast lookup for common tasks, filters, exit codes, and quick fixes.
 
 ## Common Command Patterns
 
 ### Session Management
 ```bash
-bdg <url>                    # Start
-bdg status                   # Check status
-bdg stop                     # Stop gracefully
-bdg cleanup --force          # Force cleanup
+bdg <url>                    # Start (the only command that starts a session)
+bdg status                   # Check status (why the last session ended, if it did)
+bdg stop                     # Stop and close Chrome
+bdg cleanup                  # Remove leftovers of a crashed session
+bdg cleanup --force          # Kill a stuck session (daemon + its Chrome)
 ```
 
 ### Discovery
 ```bash
-bdg cdp --list               # List all 53 domains
-bdg cdp Network --list       # List methods in domain
+bdg --help --json            # Commands, options, exit codes
+bdg cdp --list               # All CDP domains
+bdg cdp Network --list       # Methods in a domain
 bdg cdp --search <keyword>   # Search by keyword
-bdg cdp <Method> --describe  # Get method details
+bdg cdp <Method> --describe  # Method details
+```
+
+### Navigation
+```bash
+bdg page navigate <url>      # Load and wait (--no-wait to return at once)
+bdg page reload
+bdg page back                # / forward
+```
+
+### DOM Reading
+```bash
+bdg dom query "button"       # Find elements [0], [1], ...
+bdg dom get 0                # Semantic info (--raw for HTML)
+bdg dom form                 # Forms with fields, values, validation
+bdg dom a11y tree            # Accessibility tree
+bdg dom a11y query role=button
+bdg dom listeners "#save"    # Event listeners (incl. delegated)
+bdg dom frames               # Iframes for eval --frame
 ```
 
 ### DOM Interaction
 ```bash
-bdg dom query "button"       # Find elements
-bdg dom get 0                # Get semantic info
-bdg dom fill 0 "value"       # Fill input
-bdg dom click 0              # Click element
+bdg dom fill 0 "value"                    # Fill (selects, checkboxes, files too)
+bdg dom click 'button:has-text("Save")'   # Click (--double, --right)
+bdg dom hover "nav .menu"                 # Hover
+bdg dom pressKey "#search" Enter          # Keys (--times, --modifiers)
+bdg dom submit "#login" --wait-navigation # Submit a form
+bdg dom scroll --bottom                   # Scroll (selector, --down N, --top)
+```
+
+### Selector Filters
+```bash
+'button:has-text("Save")'    # Text contains (case-insensitive)
+'a:text-is("Home")'          # Text equals (case-sensitive)
+'input:visible'              # Rendered only
+'li:has-text("x"):visible'   # Combined, always at the end
+```
+
+### JavaScript
+```bash
+bdg eval "document.title"                 # Shortcut for bdg dom eval
+bdg eval --frame 1 "location.href"        # In an iframe (index, name/id, URL part)
 ```
 
 ### Screenshots
 ```bash
-bdg dom screenshot out.png              # Auto-resize for Claude Vision (~3k tokens)
-bdg dom screenshot out.png --no-resize  # Full resolution (may be 300k+ tokens)
-bdg dom screenshot out.png --scroll "#footer"  # Scroll to element, capture viewport
-bdg dom screenshot out.png --no-full-page      # Viewport only (no scroll)
+bdg dom screenshot out.png                     # Full page, resized (~1,600 tokens)
+bdg dom screenshot out.png --no-resize         # Full resolution
+bdg dom screenshot out.png --no-full-page      # Viewport only
+bdg dom screenshot out.png --selector "#card"  # One element
+bdg dom screenshot out.png --scroll "footer"   # Scroll to element, capture viewport
+bdg dom screenshot shots/ --follow --limit 5   # Sequence of frames
 ```
-
-**Auto-resize behavior:**
-- Scales to 1568px max edge (Claude Vision optimal)
-- Tall pages (>3:1 aspect ratio) → viewport fallback with `warning` field
-- Token estimate included in JSON output (`finalTokens`)
-
-**Footer selectors vary by site:**
-- Wikipedia: `#footer`
-- Amazon: `#navFooter`
-- Generic: `footer`
 
 ### Monitoring
 ```bash
-bdg peek                     # Quick snapshot
-bdg peek --network           # Network only (deprecated)
-bdg tail                     # Live updates
+bdg peek                     # Quick snapshot (network + console)
+bdg tail                     # Live view
+bdg console                  # Errors/warnings, current page
+bdg console --follow         # Stream console
+bdg network list --follow    # Stream requests
+bdg details network <id>     # Full request/response
+bdg details console <index>  # Full message with stack
 ```
 
-### Network Filtering
+### Network
 ```bash
-bdg network list                              # List all requests
-bdg network list --filter "status-code:>=400" # Failed requests
-bdg network list --filter "domain:api.*"      # Filter by domain
-bdg network list --filter "method:POST"       # Filter by method
-bdg network list --preset errors              # Use preset
-bdg network list --preset api                 # XHR/Fetch only
-bdg network list --follow                     # Live streaming
-bdg network har out.har --filter "status-code:>=400"  # Export filtered
+bdg network list                                  # Last 100 requests
+bdg network list --preset errors                  # Preset
+bdg network list --filter "domain:api.* method:POST"
+bdg network har out.har                           # Export HAR
+bdg network har - | jq '.log.entries | length'    # HAR to stdout
+bdg network headers --header content-security-policy
+bdg network getCookies
 ```
 
 ### Filter Syntax
 ```bash
-# Filter types
 status-code:>=400            # HTTP status (=, >=, <=, >, <)
 domain:api.*                 # Domain with wildcards
 method:POST                  # HTTP method
-mime-type:application/json   # MIME type
-resource-type:XHR,Fetch      # CDP resource type
-larger-than:100KB            # Size threshold
-has-response-header:cookie   # Header presence
+mime-type:application/json   # MIME type (image/* works)
+resource-type:XHR,Fetch      # Resource type
+larger-than:100KB            # Size (B, KB, MB, GB)
+duration:>1s                 # Duration (ms or s)
+has-response-header:set-cookie
 is:from-cache                # Cached responses
-is:running                   # Pending requests
+is:running                   # In progress
+is:failed                    # No response (DNS, refused, aborted, blocked)
 scheme:https                 # URL scheme
 
-# Negation (use = syntax to avoid CLI conflicts)
---filter="-domain:cdn.*"     # Exclude domain
---filter="!method:GET"       # Exclude method
-
-# Combined (AND logic)
---filter="domain:api.* status-code:>=400"
+!domain:cdn.*                # Negate with !
+domain:api.* status-code:>=400   # Space = AND
 ```
 
 ### Presets
@@ -98,201 +126,133 @@ scheme:https                 # URL scheme
 | `media` | `resource-type:Image,Media` |
 | `scripts` | `resource-type:Script` |
 | `pending` | `is:running` |
-
-### Console
-```bash
-bdg console                  # Current page: errors/warnings deduplicated
-bdg console --list           # All messages chronologically
-bdg console --history        # All page loads (not just current)
-bdg console --follow         # Live streaming
-```
-
-**Object Expansion:** Objects in console output are automatically expanded:
-```
-# Instead of: User: [object Object]
-# You get:    User: {name: "John", roles: ["admin", "user"]}
-```
-- Nested objects expanded up to 3 levels deep
-- Arrays show contents: `[1, 2, 3]` instead of `Array(3)`
-- Special types: Date, RegExp, Error, Map, Set
+| `failed` | `is:failed` |
+| `slow` | `duration:>=1s` |
 
 ### Output
 ```bash
-bdg <command> --json         # JSON output
-bdg <command> | jq '.data'   # Pipe to jq
+bdg <command> --json         # One JSON envelope: { version, success, data }
+bdg <command> -q             # Hide tips and "Next steps"
+bdg <command> --json | jq '.data'
 ```
 
-## Exit Codes (Complete Reference)
+## Exit Codes
 
-| Code | Category | Meaning | Retry? | Action |
-|------|----------|---------|--------|--------|
-| **0** | Success | Operation completed | N/A | Continue |
-| **1** | Generic | Unspecified failure | Maybe | Check stderr |
-| **80-89** | **User Input** | **Invalid input or state** | **No** | **Fix input** |
-| 80 | Invalid URL | Malformed or unreachable URL | No | Fix URL format |
-| 81 | Invalid Arguments | Bad command arguments/flags | No | Check syntax |
-| 82 | Permission Denied | Insufficient file/dir permissions | No | Fix permissions |
-| 83 | Resource Not Found | Element/session/file missing | No | Verify exists |
-| 84 | Resource Already Exists | Duplicate resource | No | Remove or rename |
-| 85 | Resource Busy | Resource locked or in use | Maybe | Wait or cleanup |
-| 86 | Daemon Already Running | Session active | No | Run cleanup |
-| **100-119** | **Software** | **External/internal errors** | **Yes** | **Retry/report** |
-| 100 | Chrome Launch | Chrome failed to start | Yes | Check Chrome |
-| 101 | CDP Connection | WebSocket connection failed | Yes | Check Chrome alive |
-| 102 | CDP Timeout | Operation timed out | Yes | Increase timeout |
-| 103 | Session File Error | File I/O failed | Maybe | Check ~/.bdg/ perms |
-| 104 | Unhandled Exception | Internal bug | No | Report issue |
-| 105 | Signal Handler Error | Signal handling failed | Maybe | Restart session |
-| 110 | Software Error | Generic internal error | Maybe | Check logs/report |
-
-### Exit Code Ranges
-- **0**: Success
-- **1**: Generic failure
-- **80-89**: User errors (don't retry without fixing input)
-- **100-119**: Software/external errors (safe to retry with backoff)
-
-### Agent Decision Tree
-```bash
-exit_code=$?
-
-if [ $exit_code -eq 0 ]; then
-  # Success - continue
-  continue_workflow
-elif [ $exit_code -ge 80 ] && [ $exit_code -le 89 ]; then
-  # User error - fix input, don't retry blindly
-  log_error "User error: $exit_code"
-  exit 1
-elif [ $exit_code -ge 100 ] && [ $exit_code -le 119 ]; then
-  # Software error - retry with exponential backoff
-  retry_count=$((retry_count + 1))
-  if [ $retry_count -lt 3 ]; then
-    sleep $((2 ** retry_count))
-    retry_command
-  fi
-else
-  # Unknown error
-  log_error "Unknown exit code: $exit_code"
-fi
-```
+| Code | Name | Action |
+|------|------|--------|
+| **0** | SUCCESS | Continue |
+| **1** | GENERIC_FAILURE | Check stderr |
+| **80-99** | **User errors** | **Fix input or state, don't retry unchanged** |
+| 80 | INVALID_URL | Fix the URL; check the server is reachable |
+| 81 | INVALID_ARGUMENTS | Check syntax (`bdg <command> --help`) |
+| 82 | PERMISSION_DENIED | Fix file/directory permissions |
+| 83 | RESOURCE_NOT_FOUND | Start a session / fix the selector or id |
+| 84 | RESOURCE_ALREADY_EXISTS | Session already running: use it or `bdg stop` |
+| 85 | RESOURCE_BUSY | Session starting or stopping: wait and retry |
+| 86 | DAEMON_ALREADY_RUNNING | `bdg status`, then `bdg stop` |
+| 87 | STALE_CACHE | Re-run `bdg dom query` |
+| 88 | NO_FORMS_FOUND | No forms on the page |
+| 89 | FORM_IN_IFRAME | Use the iframe's fields as the message says |
+| 90 | RESOURCE_CONFLICT | Request conflicts with the session state |
+| 91 | SCRIPT_ERROR | Fix the JavaScript passed to `eval` |
+| **100-119** | **Software errors** | **Retry with backoff, or report** |
+| 100 | CHROME_LAUNCH_FAILURE | Check Chrome / use another `--port` |
+| 101 | CDP_CONNECTION_FAILURE | `bdg status`; restart the session |
+| 102 | CDP_TIMEOUT | Page or session did not answer; re-run the command |
+| 103 | SESSION_FILE_ERROR | Check the session directory |
+| 104 | UNHANDLED_EXCEPTION | Report a bug |
+| 105 | SIGNAL_HANDLER_ERROR | Restart the session |
+| 106 | SESSION_START_FAILURE | Chrome launch or CDP connection failed |
+| 110 | SOFTWARE_ERROR | Check `~/.bdg/daemon.log`, report |
+| **130** | INTERRUPTED | Ctrl-C |
+| **143** | TERMINATED | SIGTERM |
 
 ## Troubleshooting Flowchart
 
 ```
 Command fails?
-├─ Exit code 86 → bdg cleanup --force
-├─ Exit code 85 → Start session: bdg <url>
-├─ Exit code 83 → Check selector: bdg dom query "*"
-├─ Exit code 100 → Check Chrome: which google-chrome
-├─ Exit code 101 → Check session: bdg status --verbose
-└─ Exit code 102 → Increase timeout: bdg <url> --timeout 60
+├─ Exit 83 "No active session"  → bdg <url> (bdg status shows why the last one ended)
+├─ Exit 83 "No nodes found"     → check selector: bdg dom query "<broader selector>"
+├─ Exit 84 "already running"    → use it, or bdg stop && bdg <url>
+├─ Exit 87 stale index          → re-run bdg dom query
+├─ Exit 100 "Port ... in use"   → bdg <url> --port 9842, or bdg cleanup --force
+├─ Exit 102 page busy/no answer → re-run; bdg cleanup --force if the session is frozen
+└─ Anything stuck               → bdg cleanup --force
 ```
 
 ## Common Issues Quick Fix
 
 | Symptom | Quick Fix |
 |---------|-----------|
-| "Daemon already running" | `bdg cleanup --force` |
-| "Session not found" | `bdg <url>` first |
-| "Element not found" | `bdg dom query "*" --json` to debug |
-| Chrome won't start | `brew install --cask google-chrome` |
-| Stale session | `bdg cleanup --aggressive` |
-| Slow page load | `bdg <url> --no-wait` |
-| Missing network data | `bdg cdp Page.reload` |
-| Screenshot too many tokens | Use default (auto-resize) not `--no-resize` |
-| Scroll selector not found | Check site-specific ID (e.g., `#footer` vs `#navFooter`) |
-
-## Discovery Workflow
-
-```bash
-# 1. What domains exist?
-bdg cdp --list | jq '.domains[].name'
-
-# 2. What can Network do?
-bdg cdp Network --list
-
-# 3. Find cookie methods
-bdg cdp --search cookie
-
-# 4. Learn how to use it
-bdg cdp Network.getCookies --describe
-
-# 5. Execute
-bdg cdp Network.getCookies
-```
-
-## Output Format Quick Reference
-
-### Success Response
-```json
-{
-  "version": "0.6.0",
-  "success": true,
-  "timestamp": "2025-11-22T00:00:00.000Z",
-  "duration": 123,
-  "target": { "url": "...", "title": "..." },
-  "data": { /* command-specific data */ }
-}
-```
-
-### Error Response
-```json
-{
-  "success": false,
-  "error": "Error message"
-}
-```
+| "No active session" | `bdg <url>` first |
+| "Session already running" | `bdg stop`, or keep using it |
+| "Port 9222 is already in use" | `bdg <url> --port 9223` or `bdg cleanup --force` |
+| Session hangs / does not respond | `bdg cleanup --force` |
+| Chrome left after a crash | `bdg cleanup` |
+| "No nodes found matching" | Broaden the selector, add `:visible`, check iframes with `bdg dom frames` |
+| "The element at index N is no longer in the page" | Re-run `bdg dom query` |
+| Click "does nothing" | `bdg dom listeners <selector>` |
+| Element in a cross-origin iframe | `bdg eval --frame <frame> '...'` |
+| Missing network data | `bdg page reload`, or start with `--all` for tracking domains/binary bodies |
+| Screenshot too many tokens | Use the default (auto-resize), not `--no-resize` |
 
 ## jq Patterns
 
 ```bash
-# Extract cookies
-bdg cdp Network.getCookies | jq '.cookies[]'
+# Cookies (cdp results are under .data.result)
+bdg cdp Network.getCookies | jq '.data.result.cookies[]'
+
+# Count matches
+bdg dom query "button" --json | jq '.data.count'
+
+# Failed request URLs
+bdg network list --preset errors --json | jq -r '.data.requests[].url'
+
+# Status and URL of every HAR entry
+bdg network har - | jq -r '.log.entries[] | "\(.response.status) \(.request.url)"'
 
 # Screenshot token cost
-bdg dom screenshot out.png --json | jq '{tokens: .finalTokens, size: .size, warning: .warning}'
+bdg dom screenshot out.png --json | jq '.data | {finalTokens, resized}'
 
-# Count elements
-bdg dom query "button" --json | jq '.count'
+# Current page
+bdg status --json | jq '.data.pageState'
 
-# Filter by status (use network list instead)
-bdg network list --filter "status-code:>=400" --json | jq '.data[]'
-
-# Get all URLs
-bdg network list --json | jq '.data[].url'
-
-# Extract specific field
-bdg status --json | jq '.data.chrome.wsUrl'
+# Error messages
+bdg console --json | jq '.data.errors'
 ```
 
 ## Performance Tips
 
-1. **Use indices**: Query once, then use indices (0, 1, 2...) for fast access
-2. **JSON output**: Always use `--json` for programmatic parsing
-3. **Filter early**: Use `--network`, `--console` to reduce data
-4. **Headless mode**: Use `--headless` for faster, lighter sessions
-5. **Skip waiting**: Use `--no-wait` when page is pre-loaded
+1. **Use indices**: Query once, then act by index (0, 1, 2...)
+2. **JSON output**: `--json` for parsing, `-q` for short human output
+3. **Filter early**: `--preset`, `--filter`, `--type`, `--last`
+4. **Headless**: `--headless` for lighter sessions
+5. **Skip waiting**: `--no-wait` on `page` and interaction commands when you don't need the page to settle
 
 ## Platform-Specific Notes
 
 ### macOS
-- Chrome path: `/Applications/Google Chrome.app/`
-- Install: `brew install --cask google-chrome`
+- Install Chrome: `brew install --cask google-chrome`
 
 ### Linux
-- Chrome path: `/usr/bin/google-chrome`
-- Install: `sudo apt install google-chrome-stable`
+- Install Chrome: `sudo apt install google-chrome-stable`
+- Running as root or in Docker: bdg adds `--no-sandbox` automatically (`BDG_NO_SANDBOX=1` to force)
 
 ### Windows (WSL)
 - Run inside WSL, not native Windows
-- Chrome must be WSL-installed, not Windows Chrome
+- Chrome must be installed inside WSL
 
 ## Session Files Location
 
-All files in `~/.bdg/`:
-- `daemon.pid` - Daemon process ID
-- `daemon.sock` - Unix socket
+All files in `~/.bdg/` (override with `BDG_SESSION_DIR`):
+- `daemon.sock` - Unix socket; the session is running if it accepts connections
+- `daemon.pid` - Daemon process ID (informational)
 - `session.meta.json` - Active session metadata
-- `session.json` - Final output (after `bdg stop`)
+- `chrome.pid` - Chrome launched by bdg (crash recovery)
+- `daemon.log` - Daemon output
+- `last-session.json` - Why the last session ended
+- `query-cache.json` - Indices from the last query
+- `port.txt` - Remembered CDP port
 - `chrome-profile/` - Chrome user data
 
 ## Related Pages
