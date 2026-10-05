@@ -1,6 +1,6 @@
 # Commands Reference
 
-Complete command reference for bdg v0.8.0. The authoritative, machine-readable version is `bdg --help --json`; every command also has `bdg <command> --help`.
+Complete command reference for bdg v0.9.0. The authoritative, machine-readable version is `bdg --help --json`; every command also has `bdg <command> --help`.
 
 ## Session Lifecycle
 
@@ -20,20 +20,57 @@ bdg https://example.com             # Full URL
 | `--headless` / `--no-headless` | Run Chrome without / with a window (default: headless unless `DISPLAY` or `WAYLAND_DISPLAY` is set) |
 | `-u, --user-data-dir <path>` | Chrome profile directory (default: `~/.bdg/chrome-profile`) |
 | `--chrome-flags <flags>` | Extra Chrome flags, space-separated (or `BDG_CHROME_FLAGS`) |
-| `--chrome-ws-url <url>` | Attach to an existing Chrome (browser or page DevTools WebSocket URL) |
+| `--chrome-ws-url <url>` | Attach to an existing Chrome: its DevTools port (`9222`, `host:port`, `http://host:port`) or a browser/page WebSocket URL |
+| `--viewport <WxH>` | Exact viewport in CSS px for the whole session, e.g. `1280x800` (default: 1920x1080 window) |
+| `--color-scheme <scheme>` | Emulate `prefers-color-scheme`: `light` or `dark` (default: the system setting) |
+| `--session <name>` | Use a named session (own daemon, Chrome and port); env `BDG_SESSION`. See [Named Sessions](#named-sessions) |
 | `-a, --all` | Record tracking/analytics domains and capture every response body (incl. binary) |
 | `-m, --max-body-size <megabytes>` | Maximum response body size (default 5) |
 | `-q, --quiet` | Minimal output |
 | `-j, --json` | JSON envelope with `targetUrl`, `port`, `chromePid`, `documentStatus`, ... |
 
-Only one session runs per session directory. A second `bdg <url>` exits 84 and reports the running session. An unreachable URL exits 80.
+The start prints a few lines (`-q`: one line):
+
+```text
+Session Started
+Target: https://example.com/
+Next: bdg dom layout <selector>, bdg dom query <selector>, bdg dom form, bdg peek, bdg dom screenshot out.png
+More: bdg --help (bdg --help --json for agents)
+```
+
+Only one session runs per session name. A second `bdg <url>` exits 84 and reports the running session. An unreachable URL exits 80. Invalid `--viewport` / `--color-scheme` values exit 81.
+
+A page that has not finished loading within the start's wait still starts the session (exit 0) with a warning, and JSON adds `data.loading: { readyState, pending, pendingCount }`:
+
+```text
+⚠ The page is still loading (document.readyState: loading); waiting on: GET code.jquery.com/ui/1.13.2/jquery-ui.js (pending 2s). Elements may be missing until it finishes: bdg dom wait <selector> waits for one
+```
+
+#### Attach to a Running Chrome
+
+```bash
+# Chrome started with --remote-debugging-port=9222 (e.g. to log in by hand first)
+bdg https://app.example.com --chrome-ws-url 9222
+```
+
+bdg looks up the WebSocket URL itself. That Chrome keeps running after `bdg stop`. `--port`, `-u` and `--[no-]headless` cannot be combined with it (exit 81); a Chrome or tab another bdg session uses is refused (exit 90).
 
 ### Check Status
 
 ```bash
-bdg status                          # Page, PIDs, port, activity, auto-stop time
+bdg status                          # Page, PIDs, port, viewport, color scheme, activity
 bdg status --verbose                # Also Chrome executable, mode and profile
 bdg status --json                   # { active, pageState, activity, autoStopAt?, ... }
+bdg page info                       # Just the URL and title (--json: data.url, data.title)
+```
+
+`bdg status` starts with `Session active: <url> — <title>` and shows the viewport and color scheme the page renders with:
+
+```text
+Session active: https://example.com/ — Example Domain
+...
+Viewport:         1920×993
+Color scheme:     prefers-color-scheme: dark (from the system setting)
 ```
 
 Without a session: `{ "active": false }`, plus `lastSession` (`reason`, `endedAt`) when the last session ended on its own (Chrome crashed, page closed, `--timeout` reached). Exit code 0 either way.
@@ -56,11 +93,36 @@ bdg cleanup --remove-output         # Also remove a legacy session.json
 
 `--aggressive` is an alias for `--force`. Neither touches Chrome processes bdg did not launch.
 
+### Named Sessions
+
+Several agents on one machine can each run their own session, with its own daemon, Chrome, profile, port and files (`~/.bdg/sessions/<name>/`).
+
+```bash
+bdg localhost:3000 --session agent-1        # Start a named session
+BDG_SESSION=agent-2 bdg localhost:5173      # Same, via environment
+bdg --session agent-1 peek                  # --session goes before or after the subcommand
+bdg sessions                                # List sessions: name, state, port, PID, URL
+bdg stop --session agent-1                  # Acts on agent-1 only
+bdg cleanup --session agent-2 --purge       # Clean up and delete its directory (profile, logs)
+```
+
+```text
+SESSION    STATE   PORT  PID    URL
+(default)  active  9222  98524  https://example.com/
+```
+
+- `--session` wins over `BDG_SESSION`; without either, the default session is used as before
+- Names are 1-40 letters, digits, `-` or `_`, start with a letter or digit, and are lower-cased (`ALPHA` is `alpha`)
+- Without `--port`, a named session takes the first free port from 9223 up
+- `bdg sessions` also lists `crashed` (Chrome still running) and `stale` (files left) sessions with their cleanup command
+- `--purge` needs `--session`
+
 ---
 
 ## Page Navigation
 
 ```bash
+bdg page info                                # URL and title of the session page
 bdg page navigate https://example.com/next   # Load a URL and wait for it
 bdg page reload
 bdg page back                                # History back / forward
@@ -71,6 +133,7 @@ bdg page navigate example.com --json         # { action, url, title, status }
 
 - Reports the document's HTTP status and warns on 4xx/5xx (`⚠ The page responded with HTTP 404`)
 - Unreachable URL: exit 80. `page back` with no history entry: exit 81
+- A page still loading after the wait gets the same `⚠ The page is still loading …` warning and `data.loading` as `bdg <url>`
 
 ---
 
@@ -78,13 +141,15 @@ bdg page navigate example.com --json         # { action, url, title, status }
 
 ### Selectors
 
-All DOM commands take CSS selectors and search the page like a user sees it: the document, **open shadow roots** and **same-origin iframes**. Three filters may be added at the **end** of a selector:
+All DOM commands take CSS selectors and search the page like a user sees it: the document, **open shadow roots** and **same-origin iframes**. Three filters may be added to an element of a selector, alone or combined:
 
 | Filter | Keeps elements whose... |
 |--------|-------------------------|
-| `:has-text("text")` | rendered text contains `text` (case-insensitive); also matches ancestors, so give an element selector |
-| `:text-is("text")` | rendered text is exactly `text` (case-sensitive, whitespace collapsed) |
+| `:has-text("text")` | text contains `text` (case-insensitive); also matches ancestors, so give an element selector. Empty text exits 81 |
+| `:text-is("text")` | text is exactly `text` (case-sensitive, whitespace collapsed) |
 | `:visible` | box is non-empty and visible (`opacity: 0` still counts as visible) |
+
+Hidden elements match text filters by their `textContent`; add `:visible` to leave them out. Button inputs match by their value.
 
 ```bash
 bdg dom click 'button:has-text("Save")'
@@ -93,11 +158,24 @@ bdg dom query 'li:visible'
 bdg dom fill 'input[name="q"]:visible' "shoes"
 ```
 
-Filters elsewhere in a selector (`div:has-text("x") > button`) are rejected with exit 81. Cross-origin iframes and closed shadow roots are not searched (use `dom eval --frame` for cross-origin iframes).
+**Scoped to a row or label.** A filter on an earlier element scopes the rest of the selector to the elements that pass it, so you reach the control in the row or label holding the text. Only a descendant (space) or child (`>`) combinator may follow a filtered element (`+` / `~` exit 81). Filters also work inside `:has()`:
+
+```bash
+bdg dom click 'li:has-text("Write report") .toggle'           # Checkbox in the row saying "Write report"
+bdg dom click 'li:has(label:text-is("Write report")) .toggle' # Same, by exact label text
+bdg dom fill 'label:has-text("Customer name") input' "Ada"    # Input inside that label
+bdg dom click 'tr:text-is("Ada Lovelace") > td button'        # Button in a table row
+```
+
+`dom fill`, `dom click` and `dom pressKey` on a `<label>` act on its control (reported as `input (via label)`).
+
+Cross-origin iframes and closed shadow roots are not searched (use `dom eval --frame` for cross-origin iframes). While the page is still loading, "not found" errors say so and suggest `bdg dom wait`.
 
 ### Indices
 
-`dom query`, `dom form` and `dom a11y query` number their results from **0**. Use the number instead of a selector in later commands (`bdg dom click 0`). An index addresses that exact element; if it is gone (removed, page navigated), the command exits **87**: re-run the query.
+`dom query`, `dom form` and `dom a11y query` number their results from **0**. Use the number instead of a selector in later commands (`bdg dom click 0`, `layout 0`, `get 0`). An index addresses that exact element; if it is gone (removed, page navigated), the command exits **87**: re-run the query.
+
+One cache holds the last of these lists, and the output says which one an index came from: `Element: h3 "Welcome" (index 0 of the last dom query "h3")` (`data.indexSource`). Indices from `dom a11y query` also work for elements in a same-site cross-origin iframe, such as a consent dialog.
 
 `--index <n>` picks the n-th match (0-based) when a selector matches several elements.
 
@@ -105,25 +183,75 @@ Filters elsewhere in a selector (`div:has-text("x") > button`) are rejected with
 
 ```bash
 bdg dom query "button"              # [0] <button type="submit"> Sign in ...
-bdg dom query ".error" --json       # { selector, count, nodes: [{ index, nodeId, tag, id?, preview?, ... }] }
+bdg dom query ".error" --json       # { selector, count, nodes: [{ index, nodeId, tag, id?, preview?, inViewport?, ... }] }
 ```
 
-- Previews are the rendered text (hidden parts left out)
+- Previews are the rendered text (hidden parts, close buttons and `aria-hidden` icons left out)
+- Matches outside the viewport or hidden are marked `(below fold)`, `(hidden)`, ...; `--json` has `inViewport` for the first 100
 - Human output lists the first 50 matches; `--json` has all
-- No match: exit 83
+- Ends with one `Next:` line: `bdg dom get 0 (text), bdg dom get 0 --raw (HTML), bdg dom layout 0 (position)`
+- No match: exit 83; for a single id or class the error suggests up to 3 similar ones (`Did you mean #remove-sauce-labs-backpack? (similar id on the page)`)
 
 ### Get Element Details
 
 ```bash
-bdg dom get "h1"                    # [Heading L1] "Login"
-bdg dom get 0                       # By index
-bdg dom get "h1" --raw              # <h1>Login</h1>
-bdg dom get "button" --raw --all    # All matches
-bdg dom get "button" --raw --nth 2  # Third match (0-based)
-bdg dom get --node-id 123           # Node id from query / get --raw / a11y describe
+bdg dom get "h1"                      # [Heading L1] "Login"
+bdg dom get 0                         # By index
+bdg dom get                           # No argument: the body
+bdg dom get ".nav-link" --index 2     # Third match (0-based; --nth is an alias)
+bdg dom get "#content" --full         # All of the text (default: first 500 characters)
+bdg dom get "h1" --raw                # <h1>Login</h1>
+bdg dom get "button" --raw --all      # All matches
+bdg dom get --node-id 123             # Node id from query / get --raw / a11y describe
 ```
 
-`--all` and `--nth` require `--raw` (exit 81 otherwise).
+An element with long text gets a `Text:` line with up to 500 characters (`--full` for all). An element without text says what it holds: `No text; holds 1 element: iframe (see its HTML with --raw)`. `--all` requires `--raw` (exit 81 otherwise).
+
+### Layout (instead of a screenshot)
+
+```bash
+bdg dom layout "button"             # Every match (first 20 listed; --json up to 100)
+bdg dom layout "button" --index 2   # One match
+bdg dom layout 0                    # Cached query index
+bdg dom layout "#save" --json
+```
+
+```text
+Page: viewport 1280×720, scrolled to 0,0, document 1280×2500
+3 elements match "button" (page x,y and size in CSS px):
+  [0] button#menu.icon "Menu"  10,10 40×40  visible
+  [1] button#accept "Accept"  300,60 100×30  visible  covered by div#cookie-banner.modal
+  [2] button#save "Save"  420,1180 120×40  below fold (scroll down 500px to centre it)
+```
+
+- `inViewport`: `visible`, `partly` (with the share, e.g. `partly visible (87%); scroll up 5px to see all of it`), `above`/`below`/`left`/`right` with the scroll that shows it, or `hidden` with the reason
+- `coveredBy` names an overlay or sticky header over the element; `clippedBy` a scroll container it is scrolled out of; `inert` and `invisible` (e.g. `opacity: 0 on div#menu`) flag elements a user cannot use or see
+- `scrollBy` (JSON) is the smallest scroll for a partly visible element and centres one out of view; fixed and sticky elements get `offScreenReason` instead; a scroll-locked page (open consent or modal dialog) says `page scrolling is locked` and names the dialog
+- Accounts for same-origin iframes, scroll containers, `zoom` and `transform: scale()`
+
+### Wait for Elements
+
+`dom click` and the other actions wait only for the requests they start, not for results shown later by timers, spinners or animations. Use `dom wait` instead of `sleep` loops:
+
+```bash
+bdg dom wait "#finish" --visible              # A match becomes visible
+bdg dom wait ".toast" --text "Saved"          # A match contains the text (case-insensitive)
+bdg dom wait "#loading" --gone                # Nothing matches any more
+bdg dom wait 'li:has-text("Buy milk")'        # Selector filters work
+bdg dom wait --load                           # The page finished loading
+bdg dom wait "#result" --timeout 30000        # Default 10000 ms
+```
+
+```text
+✓ div#finish visible after 5.1s
+```
+
+The wait continues across navigations and reaches shadow DOM and same-origin iframes. A timeout exits **102** with what the page showed last and a next step:
+
+```text
+Error: Timed out after 10s waiting for div#finish to be visible (last seen: 2 matches, none visible)
+The matches are hidden; see why with bdg dom layout 'div#finish'
+```
 
 ### Interact
 
@@ -163,12 +291,44 @@ bdg dom scroll --bottom                         # Or --top
 
 **Behavior:**
 - Real mouse and keyboard input; `click`/`hover` fall back to DOM events with a warning when the element is covered or has no size
-- `click`, `fill`, `hover`, `pressKey` wait for network stability afterwards (`--no-wait` to skip); `scroll` waits for lazy-loaded content
+- `click`, `fill`, `hover`, `pressKey` wait for the requests the action starts (150 ms idle, up to 2 s; `--no-wait` to skip); `scroll` waits for lazy-loaded content. For later results use `dom wait`
 - Warnings for a selector matching several elements, a hidden/inert field, or a field behind a modal
 - Disabled, read-only fields and values the browser would not accept (bad color, out-of-range range value) exit 81
 - `submit` refuses a form with invalid fields or a disabled submit button (81)
 - `alert`/`confirm`/`prompt` dialogs are accepted automatically and listed in the result and in `bdg console`
 - Password values are masked in the output
+- A scroll that moved nothing warns why (`Nothing to scroll: the document is no taller than the viewport (993px)`)
+
+### Action Results
+
+`click`, `fill`, `hover`, `pressKey`, `scroll` and `submit` report the element they hit, what changed on the page and the requests they started, so no follow-up `eval` is needed:
+
+```text
+✓ Element Clicked
+
+Selector:      a:has-text("Learn more")
+Element:       a "Learn more"
+Method:        mouse events
+Page:          navigated to https://www.iana.org/help/example-domains (200)
+
+Requests during the action (9):
+  GET iana.org/help/example-domains → 301 (589ms)
+  GET www.iana.org/help/example-domains → 200 (359ms)
+  + 7 assets (css, js, fonts, images)
+```
+
+| Line | Meaning | JSON |
+|------|---------|------|
+| `Element:` | The element hit, e.g. `input.toggle in li "Buy milk"` | `element` |
+| `Page:` | `navigated to <url> (<status>)` or `URL changed to <url> (same document)` | `navigation: { url, sameDocument, status }` |
+| `New text:` | Messages that appeared (alerts, `aria-live`, flash/error/toast elements), up to 3: `"Your password is invalid!" (div#flash.flash.error)` | `messages: [{ text, element }]` |
+| `Requests during the action (N):` | Documents, XHR/fetch, WebSockets first; static assets summed up | `triggeredRequests` |
+
+`Page:` and `New text:` are left out when nothing changed. Warnings replace the `✓`:
+
+- **No visible effect**: a `click` or `submit` with no DOM change, request or navigation (checked again after 300 ms) prints `⚠ Element Clicked (no visible effect observed: no DOM change, requests or navigation within 300 ms)` (`effect: "none"`, still exit 0)
+- **Value mismatch**: `dom fill` reads the value back; if the page rejected or moved it, it warns `The field's value is "" after filling (expected "Lovelace"); the page may have rejected or moved the input`, adding `the value appeared in input#first-name instead` when another field got it (`valueMismatch: { expected, actual, movedTo? }`, still exit 0)
+- **Other warnings** (covered element clicked with DOM events, click not received) start the output with `⚠ Element Clicked (with warnings)`
 
 ### Forms
 
@@ -179,24 +339,40 @@ bdg dom form --all                  # Every form
 bdg dom form --json                 # { formCount, selectedForm, forms: [{ fields, buttons, summary }] }
 ```
 
-Field numbers are indices for `dom fill` / `dom click`. No forms: exit 88. A form inside an iframe: exit 89 with how to reach its fields.
+Field numbers are indices for `dom fill` / `dom click`. No forms: exit 88 (on a page still loading: `No forms discovered on the page yet; it is still loading`, with a `dom wait --load` hint). A form inside an iframe: exit 89 with how to reach its fields.
+
+- **Order**: forms in an open dialog first (`(in dialog)`), then visible ones, then hidden ones (`(hidden)`); indices follow this order, so `fill 0` is the dialog's first field
+- **Hidden fields** are listed with the status `hidden` (`hidden: true` in JSON)
+- **Readiness**: `READY to submit` only when every required field and at least one field is filled; otherwise e.g. `2 required fields empty: Last Name, Zip` or `NOT ready (no fields filled)`. A radio or checkbox group counts once; labels with a standalone `*` count as required
+- Only the submitting button is marked `(primary)`, never Cancel, Reset or Back
 
 ### Event Listeners
 
 ```bash
 bdg dom listeners "#save"                       # Listeners that run for the element
-bdg dom listeners "#save" --type click,keydown  # Only these event types
+bdg dom listeners "#save" --type click,keydown  # Only these event types (repeatable)
+bdg dom listeners "#save" --all                 # List React root listeners one by one
 bdg dom listeners 0 --json
 ```
 
-Lists listeners on the element, its ancestors (through open shadow roots), document and window, grouped by event type, nearest first, with handler name, source preview and location:
+Lists listeners on the element, its ancestors (through open shadow roots), document and window, grouped by event type, with handler name, source preview and location. The handlers that run for the element come first:
 
 ```text
+Event listeners for button#save (93: 3 on the element, 74 on ancestors, 16 on document and window)
+
 click
-  ancestor  div#root  delegated  script 4:10:77  function delegated(e){ ... }
+  target    button#save  handleSave  script 12:1:2345  [React onClick] ()=>f(e)
+  document  document     rowClicked  script 5:3:12     [jQuery, delegate .row] function rowClicked() { … }
+  target    button#save  u0          script 9:1:3812   [no-op] function u0(){}
+
+Framework roots (one line per node; --all lists each listener):
+  ancestor  div#__next  React root: 45 event types, capture and bubble (dispatchDiscreteEvent, dispatchContinuousEvent, dispatchEvent)
 ```
 
-Delegated handlers (React, jQuery) show up on the ancestor they are attached to. No listeners is not an error (exit 0).
+- **React**: the `on…` props React runs for the element and its React parents are listed as `[React onClick]` (`framework: "React"`, `reactProp` in JSON); React roots collapse to one line
+- **jQuery**: handlers behind jQuery's dispatcher are shown with their name, source and delegate selector (`[jQuery, delegate .row]`)
+- Empty placeholders are marked `[no-op]`; a misspelled `--type` (`Click`, `onclick`) suggests the right one
+- No listeners is not an error (exit 0)
 
 ### Evaluate JavaScript
 
@@ -207,6 +383,7 @@ bdg dom eval 'await fetch("/api/me").then(r => r.status)'   # Top-level await wo
 bdg dom eval "location.href" --json             # { result, type }
 ```
 
+- Human output prints strings raw (`My Page`, not `"My Page"`); empty, `"undefined"` and JSON-like strings stay quoted. `--json` is unchanged
 - Works like the DevTools console: `const`/`let` may be re-declared in later calls
 - Values JSON cannot represent are described (`NaN`, `123n`, `button#submit`, `Map(1) {...}`)
 - A script that throws exits **91**; a script running over 20 s is terminated and exits **102** (the page stays usable)
@@ -221,7 +398,9 @@ bdg eval --frame pay 'document.title'           # By name or id of the <iframe>
 bdg dom eval --frame 127.0.0.1 'location.href'  # By part of the URL
 ```
 
-`--frame` works for cross-origin iframes too. Several matching frames: exit 81 (they are listed); no match: exit 83.
+`--frame` matches an index, a name/id, or part of the name, id or URL, and works for cross-origin iframes too. Several matching frames: exit 81 (they are listed); no match: exit 83. The `Frame:` line goes to stderr, so stdout pipes into `jq`.
+
+`dom frames` reports the origin a frame's scripts run with (srcdoc and about:blank frames inherit their parent's; sandboxed and data: frames are `null`), indents nested frames (`parentIndex` in JSON), and says when the page is still loading (`data.readyState`). A frame that navigates or is removed while a script runs exits 83.
 
 ### Screenshots
 
@@ -229,7 +408,7 @@ bdg dom eval --frame 127.0.0.1 'location.href'  # By part of the URL
 bdg dom screenshot page.png                     # Full page, resized for vision models (1568 px max edge)
 bdg dom screenshot view.jpg --no-full-page      # Viewport; .jpg/.jpeg is JPEG, else PNG
 bdg dom screenshot full.png --no-resize         # Full resolution
-bdg dom screenshot btn.png --selector "#save"   # One element (or --index <n>)
+bdg dom screenshot btn.png "#save"              # One element: selector or query index (or --selector / --index)
 bdg dom screenshot foot.png --scroll "footer"   # Scroll first, capture viewport
 bdg dom screenshot hq.jpg --quality 100
 bdg dom screenshot frames/ --follow --interval 500 --limit 10   # Frame sequence into a directory
@@ -242,10 +421,14 @@ bdg dom screenshot frames/ --follow --interval 500 --limit 10   # Frame sequence
 ```bash
 bdg dom a11y tree                               # Indented tree (first 50 nodes; --json for all)
 bdg dom a11y query role=button                  # Numbered results, usable as indices
-bdg dom a11y query 'role=button name="Sign in"' # Fields separated by spaces or commas; * wildcard
+bdg dom a11y query 'role=button name=Sign in'   # Fields separated by spaces or commas; * wildcard
+bdg dom a11y query 'name=E-mail address:'       # A name runs to the next field (spaces, colons)
+bdg dom a11y query role=link --limit 0          # List all (default: first 50; --json: all)
 bdg dom a11y describe "button[type=submit]"     # Or an index
 bdg dom a11y "Sign in"                          # Quick search by accessible name
 ```
+
+All a11y matches are indexed, even those not listed (`... and 213 more`), and work with `click`, `fill`, `hover`, `pressKey`, `scroll`, `submit`, `layout` and `get`.
 
 ---
 
@@ -292,6 +475,8 @@ bdg network getCookies                          # Cookies of the current page
 bdg network getCookies --url https://api.example.com
 ```
 
+`network headers` starts with the status line (`Status: GET 404 Not Found`; `method`, `status`, `statusText` in JSON). `network list` cuts long URLs in the middle so similar requests stay distinguishable (`--verbose` for full URLs).
+
 ---
 
 ## Console
@@ -301,7 +486,7 @@ bdg console                         # Current page: errors and warnings, dedupli
 bdg console --list                  # All messages, chronological (-l)
 bdg console --history               # All page loads, not just the current one (-H)
 bdg console --level error           # error, warning, info (includes log), debug
-bdg console --last 50
+bdg console --last 3                # The last 3 messages
 bdg console --follow                # Stream new messages (-f)
 bdg console --json                  # { errors, warnings, summary }
 ```
@@ -350,12 +535,12 @@ Results come as `{ data: { method, result } }`. A few methods that would break t
 Every `--json` output is one envelope on stdout; logs and hints go to stderr.
 
 ```json
-{ "version": "0.8.0", "success": true, "data": { } }
+{ "version": "0.9.0", "success": true, "data": { } }
 ```
 
 ```json
 {
-  "version": "0.8.0",
+  "version": "0.9.0",
   "success": false,
   "error": "No active session",
   "suggestion": "Start a session with: bdg <url>",
@@ -372,6 +557,7 @@ Every `--json` output is one envelope on stdout; logs and hints go to stderr.
 | Flag | Description |
 |------|-------------|
 | `-j, --json` | JSON envelope (before or after the subcommand) |
+| `--session <name>` | Use a named session (before or after the subcommand) |
 | `-q, --quiet` | Hide tips, "Next steps" and "Suggestions" |
 | `--debug` | Debug logging |
 | `--help` | Help for any command |
@@ -382,6 +568,7 @@ Every `--json` output is one envelope on stdout; logs and hints go to stderr.
 
 | Variable | Description |
 |----------|-------------|
-| `BDG_SESSION_DIR` | Session directory (default `~/.bdg`) |
+| `BDG_SESSION_DIR` | Session directory (default `~/.bdg`; named sessions in `sessions/<name>/`) |
+| `BDG_SESSION` | Named session, like `--session` |
 | `BDG_CHROME_FLAGS` | Extra Chrome flags, like `--chrome-flags` |
 | `BDG_NO_SANDBOX=1` | Launch Chrome with `--no-sandbox` (set automatically in Docker or as root on Linux) |

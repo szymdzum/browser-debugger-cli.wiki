@@ -6,11 +6,12 @@ First steps for any problem:
 
 ```bash
 bdg status --verbose          # Is a session running? Which Chrome, port, profile?
+bdg sessions                  # All sessions, incl. crashed or stale named ones
 bdg cleanup                   # Remove leftovers of a crashed session
 bdg cleanup --force           # Kill a stuck session (bdg's daemon + its Chrome only)
 ```
 
-The daemon log is in `~/.bdg/daemon.log` (or `$BDG_SESSION_DIR/daemon.log`).
+The daemon log is in `~/.bdg/daemon.log` (or `$BDG_SESSION_DIR/daemon.log`; named sessions: `sessions/<name>/daemon.log`). For a named session, add `--session <name>` to these commands; its hints already include it.
 
 ## Session Issues
 
@@ -47,7 +48,15 @@ Error: Session already running
 bdg stop && bdg <url>
 ```
 
-To run sessions side by side, give each its own directory and port: `BDG_SESSION_DIR=/tmp/bdg-b bdg <url> --port 9333`.
+To run sessions side by side, name them: `bdg <url> --session b` (own Chrome, port and files). `bdg sessions` lists them.
+
+### Named session crashed or left files
+
+`bdg sessions` marks it `crashed` (its Chrome still runs) or `stale` (files left) and prints the cleanup command, e.g. `bdg cleanup --session p3`. Add `--purge` to delete its directory.
+
+### Invalid session name (exit 81)
+
+Session names are 1-40 letters, digits, `-` or `_`, start with a letter or digit, and are lower-cased (`ALPHA` is `alpha`).
 
 ### "The session is still starting" (exit 85)
 
@@ -129,8 +138,11 @@ Error: No nodes found matching ".nope"
 Verify the CSS selector is correct. Elements inside cross-origin iframes and closed shadow roots are not searched
 ```
 
+For a single id or class, the error suggests similar ones on the page (`Did you mean #remove-sauce-labs-backpack? (similar id on the page)`). On a page still loading it says so and suggests `bdg dom wait`.
+
 **Debugging:**
 ```bash
+bdg dom wait ".nope" --visible         # It may appear later
 bdg dom query "button"                 # Broaden the selector
 bdg dom query 'button:has-text("Save")'
 bdg dom a11y "Save"                    # Search by accessible name
@@ -157,10 +169,13 @@ bdg dom click 0
 
 ### Click or fill seems to do nothing
 
-1. Check the result for warnings: covered or zero-size elements are clicked with DOM events instead of the mouse, and the warning names what covers them
-2. List the handlers that would run: `bdg dom listeners "<selector>"`
-3. Check `bdg console` for errors thrown by the handler
-4. Several matches? The warning reports `matchCount`; pick one with `--index` or `:visible`
+1. Read the result: `Page:` and `New text:` show what changed. `⚠ Element Clicked (no visible effect observed: …)` means no DOM change, request or navigation followed
+2. Covered or zero-size elements are clicked with DOM events instead of the mouse, with a warning; `bdg dom layout "<selector>"` shows what covers it or whether it is off-screen
+3. After `fill`, a `valueMismatch` warning (`The field's value is "" after filling (expected "…")`, maybe `the value appeared in input#… instead`) means the page rejected or moved the value
+4. The result may come later (timer, animation): `bdg dom wait "<selector>" --visible`
+5. List the handlers that would run: `bdg dom listeners "<selector>"`
+6. Check `bdg console` for errors thrown by the handler
+7. Several matches? The warning reports `matchCount`; pick one with `--index` or `:visible`
 
 ### Refused interactions (exit 81)
 
@@ -185,7 +200,20 @@ bdg eval 'document.querySelector("h1").textContent'
 
 ### Selector filter rejected (exit 81)
 
-`:has-text()`, `:text-is()` and `:visible` must be at the end of a selector. Instead of `div:has-text("x") > button`, use `div > button:has-text("x")` or CSS `:has()`.
+A filtered element may be followed only by a descendant (space) or child (`>`) combinator: `li:has-text("x") .toggle` works, `li:has-text("x") + li` exits 81. Filters inside `:not()` / `:is()` and an empty `:has-text()` are rejected too.
+
+### `dom wait` timed out (exit 102)
+
+```text
+Error: Timed out after 10s waiting for div#finish to be visible (last seen: 2 matches, none visible)
+The matches are hidden; see why with bdg dom layout 'div#finish'
+```
+
+Follow the suggestion, or allow more time with `--timeout <ms>`.
+
+### "The page is still loading" warning
+
+`bdg <url>` and `page navigate`/`reload`/`back`/`forward` return after their wait even when the document is not complete, with a warning naming the requests it waits on (`data.loading` in JSON). Exit code is 0. Run `bdg dom wait --load` or wait for the element you need.
 
 ## Network Issues
 

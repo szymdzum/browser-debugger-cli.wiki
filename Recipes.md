@@ -12,7 +12,9 @@ Common workflows and automation patterns.
 
 **Use `--json`** when piping to `jq`. Every JSON output is an envelope, so results are under `.data`.
 
-**Automatic waiting**: `page` commands wait for the page to load; `dom click`, `fill`, `hover` and `pressKey` wait for network stability - no `sleep` needed in most cases.
+**Automatic waiting**: `page` commands wait for the page to load; `dom click`, `fill`, `hover` and `pressKey` wait for the requests they start. For anything shown later, use `bdg dom wait` - no `sleep` needed.
+
+**Read the action result**: actions report `Page:` (navigation), `New text:` (messages that appeared) and the requests they started, so a follow-up `eval` is rarely needed.
 
 ## Forms and Login
 
@@ -23,14 +25,19 @@ bdg https://app.example.com/login
 bdg dom form --brief                                  # See fields, types, required
 bdg dom fill 'input[name="email"]' "me@example.com"
 bdg dom fill 'input[type="password"]' "secret"        # Shown as ******** in the output
-bdg dom click 'button:has-text("Sign in")'            # Click by visible text
-bdg status --json | jq -r '.data.pageState.url'       # Where did we land?
+bdg dom click 'button:has-text("Sign in")'            # Result says where we landed
 ```
+
+```text
+Page:          navigated to https://app.example.com/dashboard (200)
+```
+
+A wrong password shows up the same way, as `New text: "Your password is invalid!" (div#flash.flash.error)`.
 
 Or submit the form itself and wait for the next page:
 
 ```bash
-bdg dom submit "#login" --wait-navigation --json | jq '.data.navigationOccurred'
+bdg dom submit "#login" --wait-navigation --json | jq '.data.navigation'
 ```
 
 If the submission is refused (exit 81), the error lists the invalid fields.
@@ -38,12 +45,31 @@ If the submission is refused (exit 81), the error lists the invalid fields.
 ### Fill by Index from `dom form`
 
 ```bash
-bdg dom form                       # Fields numbered [0], [1], ...
+bdg dom form                       # Fields numbered [0], [1], ... (dialog forms first)
 bdg dom fill 0 "user@example.com"
 bdg dom fill 1 "SecurePass123"
 bdg dom fill 2 true                # Checkbox
-bdg dom form                       # Check "ready" state again
+bdg dom form                       # "READY to submit", or e.g. "2 required fields empty: Last Name, Zip"
 ```
+
+If `fill` warns `The field's value is "" after filling (expected "Lovelace")`, the page rejected or moved the input; `the value appeared in input#first-name instead` says where it went.
+
+### Fill a Field by Its Row or Label Text
+
+```bash
+bdg dom fill 'label:has-text("Customer name") input' "Ada"
+bdg dom fill 'label:has-text("Customer name")' "Ada"        # A label acts as its control
+bdg dom click 'li:has-text("Write report") .toggle'
+```
+
+### Accept a Consent Dialog
+
+```bash
+bdg dom a11y query 'role=button name=Accept all'   # Finds it in a same-site iframe too
+bdg dom click 0
+```
+
+While such a dialog is open, `dom layout` reports content below the fold as `page scrolling is locked (…), likely by dialog …`.
 
 ### Selects, Multi-Selects and File Uploads
 
@@ -83,42 +109,43 @@ fi
 ### Click a Link and Wait for the Next Page
 
 ```bash
-bdg dom click 'a:text-is("About")'
-bdg status --json | jq -r '.data.pageState | "\(.url) - \(.title)"'
+bdg dom click 'a:text-is("About")'    # Page: navigated to https://example.com/about (200)
+bdg page info                          # URL and title
 bdg page back
 ```
 
 ### Wait for an Element (SPA routes, hydration)
 
-`dom query` exits 83 when nothing matches, so it works directly in a loop:
-
 ```bash
 bdg dom click 'a:has-text("Dashboard")'
-until bdg dom query "#dashboard:visible" -q >/dev/null 2>&1; do
-  sleep 0.5
-done
+bdg dom wait "#dashboard" --visible           # ✓ div#dashboard visible after 0.8s
+bdg dom wait ".spinner" --gone                # Or wait for a spinner to go away
 ```
+
+A timeout (default 10 s, `--timeout <ms>`) exits 102 with what the page showed last.
 
 ## Debugging
 
 ### "Click Does Nothing": Find the Event Listeners
 
 ```bash
-bdg dom click "#save"            # Succeeds, but nothing happens
+bdg dom click "#save"
+# ⚠ Element Clicked (no visible effect observed: no DOM change, requests or navigation within 300 ms)
 bdg dom listeners "#save"
 ```
 
 ```text
-Event listeners for button#save (1)
+Event listeners for button#save (93: 3 on the element, 74 on ancestors, 16 on document and window)
 
 click
-  ancestor  div#root  delegated  script 4:10:77  function delegated(e){ ... }
-
-Note: click has no listener on the element itself; frameworks like React and jQuery delegate events to a root container, document or window, so these still run for it
+  target    button#save  handleSave  script 12:1:2345  [React onClick] ()=>f(e)
+  document  document     rowClicked  script 5:3:12     [jQuery, delegate .row] function rowClicked() { … }
 ```
 
+React `on…` props and jQuery handlers are shown with their real name and source.
+
 - No listeners at all: the handler is missing (not bound yet, wrong element) - check `bdg console` for errors
-- Listener present: check whether the click reached the element. If `dom click` warns that it fell back to DOM events, the element was covered or had no size; the warning names what covers it
+- Listener present: check whether the click reached the element. If `dom click` warns that it fell back to DOM events, the element was covered or had no size; `bdg dom layout "#save"` names what covers it
 - Narrow the list: `--type click,pointerdown`
 
 ### Evaluate Inside a Cross-Origin Iframe
@@ -224,12 +251,24 @@ bdg dom click 0
 
 ## Screenshots and Viewports
 
-### Desktop and Mobile Screenshots
+### Fixed Viewport and Dark Mode
 
 ```bash
-bdg https://example.com
-bdg cdp Emulation.setDeviceMetricsOverride --params '{"width":1920,"height":1080,"deviceScaleFactor":1,"mobile":false}'
-bdg dom screenshot desktop.png
+bdg https://example.com --viewport 1280x800 --color-scheme dark
+bdg status                          # Viewport: 1265×800 (--viewport 1280x800)
+bdg dom screenshot dark.png
+```
+
+### Is It Visible? (without a screenshot)
+
+```bash
+bdg dom layout ".cta"
+# [0] a.cta "Sign up"  420,1180 120×40  below fold (scroll down 500px to centre it)
+```
+
+### Mobile Screenshot
+
+```bash
 bdg cdp Emulation.setDeviceMetricsOverride --params '{"width":375,"height":812,"deviceScaleFactor":3,"mobile":true}'
 bdg dom screenshot mobile.png
 ```
@@ -237,7 +276,7 @@ bdg dom screenshot mobile.png
 ### Screenshot One Element
 
 ```bash
-bdg dom screenshot card.png --selector ".pricing-card:visible"
+bdg dom screenshot card.png ".pricing-card:visible"
 ```
 
 ### Record a Short Frame Sequence
@@ -337,9 +376,7 @@ bdg eval '
 ### Angular: Wait for Bootstrap
 
 ```bash
-until bdg eval 'typeof ng !== "undefined"' --json | jq -e '.data.result == true' >/dev/null; do
-  sleep 0.5
-done
+bdg dom wait "app-root *"           # The root component rendered something
 ```
 
 ## Advanced Patterns
@@ -355,8 +392,19 @@ bdg page reload
 ### Attach to a Chrome You Already Run
 
 ```bash
-# Chrome started with --remote-debugging-port=9222
-bdg https://example.com --chrome-ws-url "$(curl -s http://127.0.0.1:9222/json/version | jq -r .webSocketDebuggerUrl)"
+# Chrome started with --remote-debugging-port=9222 --user-data-dir=<dir>, logged in by hand
+bdg https://example.com --chrome-ws-url 9222
 ```
 
 bdg uses the first open tab; that Chrome keeps running after `bdg stop`.
+
+### Parallel Sessions (one per agent)
+
+```bash
+bdg https://a.example --session agent-1
+bdg https://b.example --session agent-2      # Picks a free port above 9222
+bdg sessions
+bdg dom query "h1" --session agent-2
+bdg stop --session agent-1
+bdg cleanup --session agent-1 --purge        # Delete its profile and logs
+```

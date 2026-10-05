@@ -52,8 +52,10 @@ CLI Command → Unix Socket → Daemon (= the session: Chrome + CDP connection)
 1. The CLI checks the session directory and whether a session is already running (`daemon.sock` accepts connections). If so, it exits 84 and reports it
 2. It spawns the daemon, which claims `daemon.sock` atomically, so two concurrent starts can never create two sessions
 3. The daemon launches Chrome (or attaches to the one given with `--chrome-ws-url`) and connects over CDP
-4. It opens the URL and waits until the page is ready: the `load` event, then network (200 ms) and DOM (300 ms) quiet at the same time
-5. The CLI prints the result and exits; the daemon keeps running
+4. It applies `--viewport` / `--color-scheme` (CDP emulation for the whole session), opens the URL and waits until the page is ready: the `load` event, then network (200 ms) and DOM (300 ms) quiet at the same time. A document still loading after the wait is reported as a warning, not a failure
+5. The CLI prints a short result (target, notices, next commands) and exits; the daemon keeps running
+
+A named session without `--port` picks the first free port from 9223 that no other running session claims; port claims are shared by all sessions of the user, and bdg checks that the browser on the port is the Chrome it launched.
 
 A URL that cannot be loaded fails with exit 80 and leaves no session behind. Ctrl-C or SIGTERM during the start cancels it (exit 130 / 143) and closes Chrome.
 
@@ -87,7 +89,7 @@ The session also ends when `--timeout` is reached, when Chrome crashes or when i
 
 ## Session Files
 
-All in `~/.bdg/` (override with `BDG_SESSION_DIR`; each directory holds at most one session):
+All in `~/.bdg/` (override with `BDG_SESSION_DIR`; each directory holds at most one session). Named sessions (`--session <name>`) each have their own directory, `~/.bdg/sessions/<name>/`, with the same files, their own daemon, Chrome and port:
 
 | File | Purpose |
 |------|---------|
@@ -106,6 +108,7 @@ All in `~/.bdg/` (override with `BDG_SESSION_DIR`; each directory holds at most 
 If the daemon is killed, its files and possibly its Chrome are left behind:
 
 - `bdg status`, `bdg cleanup` and the next `bdg <url>` remove stale files
+- `bdg sessions` lists crashed and stale named sessions with their cleanup command
 - An orphaned Chrome is closed only if its command line carries the session-directory marker bdg adds at launch, so bdg never kills a Chrome it did not start
 - `bdg cleanup --force` also kills a daemon that is still running but stuck, together with its Chrome
 
@@ -137,7 +140,7 @@ By default each session directory uses its own profile in `~/.bdg/chrome-profile
 bdg https://app.example.com --user-data-dir ~/.bdg-myapp
 ```
 
-`bdg <url> --chrome-ws-url <ws-url>` attaches to a Chrome you started yourself instead; it keeps running after `bdg stop`.
+`bdg <url> --chrome-ws-url 9222` (a DevTools port, or a WebSocket URL) attaches to a Chrome you started yourself instead; it keeps running after `bdg stop`. Profiles bdg manages get its Chrome preferences (password manager and leak check off) before every launch; `--user-data-dir` profiles and attached Chromes are left unchanged.
 
 ## Error Handling
 

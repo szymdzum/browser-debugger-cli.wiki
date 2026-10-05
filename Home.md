@@ -2,7 +2,7 @@
 
 Chrome DevTools Protocol in your terminal. **Designed for AI agents** and developers who want direct browser control without framework overhead.
 
-> Current release: **v0.8.0**. See the [changelog](https://github.com/szymdzum/browser-debugger-cli/blob/main/CHANGELOG.md) for breaking changes (one JSON envelope, Node.js 22.12+, `peek --dom` removed).
+> Current release: **v0.9.0** ([release notes](https://github.com/szymdzum/browser-debugger-cli/releases/tag/v0.9.0), [changelog](https://github.com/szymdzum/browser-debugger-cli/blob/main/CHANGELOG.md)). See [What's New in 0.9.0](#whats-new-in-090) below.
 
 ## Quick Navigation
 
@@ -15,6 +15,28 @@ Chrome DevTools Protocol in your terminal. **Designed for AI agents** and develo
 | **[Quick Reference](Quick-Reference)** | Fast lookup: commands, filters, exit codes, quick fixes |
 | **[Architecture](Architecture)** | How bdg works: daemon, IPC, session lifecycle |
 | **[Troubleshooting](Troubleshooting)** | Common errors and how to fix them |
+
+## What's New in 0.9.0
+
+Most of 0.9.0 comes from watching agents with no prior knowledge of bdg work through real sites. Full notes: [GitHub release v0.9.0](https://github.com/szymdzum/browser-debugger-cli/releases/tag/v0.9.0).
+
+- **`bdg dom layout`**: position, viewport visibility, what covers an element and how far to scroll, without a screenshot
+- **`bdg dom wait`**: wait for an element to appear, become visible, contain text or go away (or for `--load`) instead of `sleep` loops
+- **Actions say what changed**: `Page: navigated to …`, `New text: "…"`, `⚠ … (no visible effect observed …)`, `valueMismatch` / `movedTo` after `dom fill`, and the requests the action started
+- **Named sessions**: `--session <name>` / `BDG_SESSION`, `bdg sessions`, `bdg cleanup --session <name> --purge`
+- **Start options**: `--viewport 1280x800`, `--color-scheme dark`, `--chrome-ws-url 9222` (attach by port)
+- **Selectors**: scoped text filters (`li:has-text("Write report") .toggle`), filters inside `:has()`, labels act as their control
+- **More**: `bdg page info`, `dom listeners` resolves React props and jQuery handlers, `dom frames` origins and nesting, `dom a11y query --limit`, `dom get --index` / `--full`, warnings for pages still loading, `dom form` lists dialog forms first
+
+**Breaking changes** (the JSON envelope itself is unchanged):
+
+- Session start prints 4-7 lines instead of the ~60-line command list
+- `dom eval` prints strings raw in human output (`My Page`, not `"My Page"`)
+- `dom form` JSON: `readyToSubmit` is false for an untouched form, choice groups count once, hidden fields are listed (`hidden: true`), forms are ordered dialog-first and indices follow that order
+- `dom submit`: `networkRequests` counts the reportable requests; the human `Navigation: yes` row became a `Page:` line
+- `dom layout` JSON: `scrollBy` is the minimal scroll for a partly visible element
+- `dom get`: `--index` replaces `--nth` (kept as an alias); without an argument it reads `body`
+- Session names are lower-cased and must start with a letter or digit
 
 ## Why bdg?
 
@@ -38,8 +60,10 @@ bdg example.com
 
 # High-level helpers
 bdg dom query "a"                          # Find elements, indexed [0], [1], ...
+bdg dom layout "a"                         # Where they are and whether they are visible
 bdg dom click 'a:has-text("More")'         # Click by visible text
 bdg page navigate example.com/about        # Move the page and wait for load
+bdg dom wait ".result" --visible           # Wait for content shown later
 bdg eval "document.title"                  # Run JavaScript in the page
 bdg network list --preset errors           # Failed requests
 bdg console                                # Errors and warnings
@@ -56,9 +80,12 @@ bdg stop
 
 - **Full CDP Access**: All 675 protocol methods (59 domains), not a subset
 - **Self-Documenting**: Discover capabilities via `--list`, `--search`, `--describe` and `bdg --help --json`
-- **Page Interaction**: navigate, click, hover, fill (selects, file uploads), keys, scroll, submit, forms
-- **Smart Selectors**: `:has-text()`, `:text-is()`, `:visible`; open shadow roots and same-origin iframes are searched automatically
-- **Debugging**: event listeners per element, iframe evaluation (cross-origin too), console and network streaming, HAR export
+- **Page Interaction**: navigate, click, hover, fill (selects, file uploads), keys, scroll, submit, forms; results report navigations, new messages and triggered requests
+- **Layout Without Screenshots**: `dom layout` reports position, visibility, covering elements and the scroll needed
+- **Waiting**: `dom wait` for elements, text, removal or page load
+- **Smart Selectors**: `:has-text()`, `:text-is()`, `:visible`, also scoped (`li:has-text("x") .toggle`); open shadow roots and same-origin iframes are searched automatically
+- **Debugging**: event listeners per element (React props, jQuery handlers), iframe evaluation (cross-origin too), console and network streaming, HAR export
+- **Parallel Sessions**: named sessions, each with its own daemon, Chrome and port
 - **Agent-Friendly**: One JSON envelope for every `--json` output, semantic exit codes, recovery suggestions
 - **Unix Native**: Pipes, jq, shell composition
 

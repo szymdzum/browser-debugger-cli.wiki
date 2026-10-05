@@ -48,6 +48,18 @@ bdg localhost:3000 --timeout 600                    # Stop 600 s after the page 
 bdg https://localhost:5173 --chrome-flags="--ignore-certificate-errors"
 bdg localhost:3000 --user-data-dir ~/.bdg-profile   # Keep cookies/storage between sessions
 bdg localhost:3000 --all                            # Record tracking domains and all bodies
+bdg localhost:3000 --viewport 1280x800              # Exact viewport for the whole session
+bdg localhost:3000 --color-scheme dark              # Emulate prefers-color-scheme
+bdg localhost:3000 --session agent-1                # Named session (own Chrome and port)
+```
+
+The start prints a few lines: the target, any notices, and the next commands to try:
+
+```text
+Session Started
+Target: https://example.com/
+Next: bdg dom layout <selector>, bdg dom query <selector>, bdg dom form, bdg peek, bdg dom screenshot out.png
+More: bdg --help (bdg --help --json for agents)
 ```
 
 ### 2. Look Around and Interact
@@ -55,8 +67,10 @@ bdg localhost:3000 --all                            # Record tracking domains an
 ```bash
 bdg dom query "button"                          # Find elements: [0], [1], ...
 bdg dom get 0                                   # Semantic summary of match 0
+bdg dom layout 0                                # Where it is, visible or covered (no screenshot)
 bdg dom fill 'input[name="q"]' "shoes"          # Fill a field
-bdg dom click 'button:has-text("Search")'       # Click by visible text
+bdg dom click 'button:has-text("Search")'       # Click by visible text; reports Page:, New text:, requests
+bdg dom wait ".results" --visible               # Wait for results shown later
 bdg page navigate example.com/about             # Load another URL and wait
 bdg eval "document.title"                       # Run JavaScript in the page
 bdg dom screenshot page.png                     # Screenshot (sized for vision models)
@@ -97,17 +111,24 @@ Telemetry lives in the session only: export what you need (e.g. `bdg network har
 bdg status                    # Page, PIDs, port, activity
 bdg status --verbose          # Also Chrome executable, mode and profile
 bdg status --json             # JSON envelope
+bdg page info                 # Just the URL and title
+bdg sessions                  # All sessions (default and named)
 ```
 
 Without a session, `bdg status` says so (exit 0) and, if the last session ended on its own, why: `The last session ended at 7:37:41 PM: the --timeout was reached`.
 
 All other commands need a running session and exit with code **83** ("No active session") otherwise. Only `bdg <url>` starts one.
 
+### Several Sessions
+
+`--session <name>` (or `BDG_SESSION`) gives each agent or task its own daemon, Chrome, port and files in `~/.bdg/sessions/<name>/`. Every command accepts it; `bdg stop --session <name>` stops only that one. See [Commands](Commands#named-sessions).
+
 ### Clean Up
 
 ```bash
 bdg cleanup                   # Remove files left by a crashed session, close its orphaned Chrome
 bdg cleanup --force           # Kill a stuck session (daemon + its Chrome), then clean up
+bdg cleanup --session a1 --purge   # Also delete a named session's directory
 ```
 
 `cleanup` only touches bdg's own daemon and the Chrome it launched; it never kills other Chrome processes.
@@ -119,7 +140,9 @@ bdg cleanup --force           # Kill a stuck session (daemon + its Chrome), then
 1. The browser's `load` event fires
 2. The network is quiet (200 ms without requests) **and** the DOM is quiet (300 ms without mutations)
 
-`page ...` commands accept `--no-wait` to return at once. Interaction commands (`dom click`, `fill`, `hover`, `pressKey`, `scroll`) wait for network stability after the action; they accept `--no-wait` too.
+If the document is still loading after that wait, the command still succeeds but warns (`⚠ The page is still loading (document.readyState: loading); waiting on: …`); use `bdg dom wait --load` or `bdg dom wait <selector>`.
+
+`page ...` commands accept `--no-wait` to return at once. Interaction commands (`dom click`, `fill`, `hover`, `pressKey`, `scroll`) wait for the requests the action starts (up to 2 s); they accept `--no-wait` too. For results a page shows later (timers, spinners), use `bdg dom wait`.
 
 ## Session Files
 
@@ -136,6 +159,7 @@ bdg stores session data in `~/.bdg/` (override with `BDG_SESSION_DIR`):
 | `query-cache.json` | Element indices from the last `dom query` / `dom form` |
 | `port.txt` | CDP port reused by the next session |
 | `chrome-profile/` | Chrome user data (unless `--user-data-dir`) |
+| `sessions/<name>/` | Same files for each named session |
 
 ## Next Steps
 

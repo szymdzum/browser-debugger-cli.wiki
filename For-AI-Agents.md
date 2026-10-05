@@ -2,6 +2,29 @@
 
 bdg is designed for autonomous AI agents. This page covers discovery, the JSON envelope, exit codes and recovery.
 
+## Recommended Agent Flow
+
+What worked best for agents new to bdg in the 0.9.0 tests: read the page as structured text, act, and read the action's own result.
+
+```bash
+export BDG_SESSION=agent-1                                      # Own named session for every command below
+bdg https://shop.example --viewport 1280x800                    # Fixed viewport
+bdg dom a11y query 'role=button name=Accept all'                # Consent dialog first (also in a same-site iframe)
+bdg dom click 0                                                 # a11y indices work with click/fill/layout/get
+bdg dom form                                                    # Dialog forms first; numbered fields
+bdg dom fill 0 "user@example.com"                               # Fill by form index; watch for a value-mismatch warning
+bdg dom click 2                                                 # The (primary) button; result shows Page: and New text:
+bdg dom wait ".order-summary" --visible                         # Results shown later: no sleep
+bdg dom layout ".checkout"                                      # Visible? Covered? Below the fold?
+```
+
+1. **`dom layout` instead of screenshots**: it answers "where is it, can a user see it, what covers it, how far to scroll" as text. Take a screenshot only for truly visual questions
+2. **`dom wait` instead of `sleep`**: `--visible`, `--text`, `--gone`, `--load`; a timeout (102) says what the page showed last
+3. **Read the action's effect instead of a follow-up `eval`**: `Page: navigated to …`, `New text: "…"`, the request list, `⚠ … (no visible effect observed …)` and the `valueMismatch` / `movedTo` warning of `dom fill` tell you whether it worked (see [Action Results](Commands#action-results))
+4. **`dom form` indices**: fill and click by the numbers it prints; it lists forms in an open dialog first and says `READY to submit` or what is still empty
+5. **a11y queries for consent and modal dialogs**: `bdg dom a11y query 'role=button name=Accept all'`; while one is open, `dom layout` says `page scrolling is locked … likely by dialog …`
+6. **One session per agent**: `--session <name>` (or `BDG_SESSION`), list them with `bdg sessions`
+
 ## Self-Documenting Discovery
 
 **Agents don't need external docs** - bdg describes itself:
@@ -49,13 +72,13 @@ Every command that accepts `--json` (`-j`) prints exactly **one** envelope to st
 
 **Success:**
 ```json
-{ "version": "0.8.0", "success": true, "data": { "count": 2, "nodes": [] } }
+{ "version": "0.9.0", "success": true, "data": { "count": 2, "nodes": [] } }
 ```
 
 **Error:**
 ```json
 {
-  "version": "0.8.0",
+  "version": "0.9.0",
   "success": false,
   "error": "The element at index 0 is no longer in the page (it was removed or the page navigated)",
   "suggestion": "Re-run \"bdg dom query <selector>\" (or \"bdg dom form\") to get fresh indices",
@@ -127,6 +150,8 @@ Errors carry a `suggestion` (JSON) or a second line (human output) with the next
 | Stale index | 87 | `Re-run "bdg dom query <selector>" (or "bdg dom form") to get fresh indices` |
 | Session already running | 84 | `Use the running session (bdg status), or stop it first: bdg stop && bdg <url>` |
 | Page busy with a script | 102 | `The page is usable again; re-run the command` |
+| `dom wait` timed out on hidden matches | 102 | `The matches are hidden; see why with bdg dom layout 'div#finish'` |
+| Element not found while the page loads | 83 | Suggests `bdg dom wait` |
 
 Successful human output often ends with **Next steps** (e.g. `bdg dom get 0 --raw` after a query). These are meant to be copy-pasted.
 
@@ -141,22 +166,26 @@ bdg dom get "h1"                    # [Heading L1] "Login"
 bdg dom get "h1" --raw              # <h1>Login</h1>
 bdg dom query "button" -q           # [0] <button type="submit"> Sign in ...
 bdg dom a11y tree                   # Indented structure, first 50 nodes
+bdg dom layout "#save"              # Position and visibility as one line, no image
+bdg page info                       # URL and title only
 bdg dom screenshot page.png         # Resized to ~1,600 tokens for vision models
 ```
 
 - Semantic output (`[Role] "Name" (properties)`) instead of HTML
-- Previews show the rendered text only; `dom query` lists the first 50 matches
+- Previews show the rendered text only; `dom query` and `dom a11y query` list the first 50 matches (`--limit` for a11y)
+- The session start prints 4-7 lines; `dom query` ends with one `Next:` line
 - Tracking/ad requests and binary bodies are skipped unless `--all`
 
 ## Best Practices
 
 1. **Discover first**: `bdg --help --json`, `bdg cdp --search <keyword>`, `bdg cdp <Method> --describe`
 2. **Prefer high-level commands** over raw CDP (`dom click` over `Input.dispatchMouseEvent`, `page navigate` over `Page.navigate`): they wait, retry hit-testing and explain failures
-3. **Select by what users see**: `'button:has-text("Save")'`, `:visible`, or `bdg dom a11y query 'role=button name="Save"'`
-4. **Query once, act by index**: `bdg dom query "input"` then `bdg dom fill 0 "value"`; on exit 87 re-query
-5. **Check status before starting**: `bdg status --json | jq .data.active`
-6. **Export before stopping**: `bdg network har capture.har && bdg stop`
-7. **Compose with Unix tools**: `bdg network list --preset errors --json | jq '.data.requests[].url'`
+3. **Select by what users see**: `'button:has-text("Save")'`, `'li:has-text("Write report") .toggle'`, `:visible`, or `bdg dom a11y query 'role=button name=Save'`
+4. **Query once, act by index**: `bdg dom query "input"` then `bdg dom fill 0 "value"`; the output names which list the index came from; on exit 87 re-query
+5. **Wait for results, don't sleep**: `bdg dom wait "#result" --visible`
+6. **Check status before starting**: `bdg status --json | jq .data.active` (add `--session <name>` for a named session)
+7. **Export before stopping**: `bdg network har capture.har && bdg stop`
+8. **Compose with Unix tools**: `bdg network list --preset errors --json | jq '.data.requests[].url'`
 
 ## Claude Skill
 
