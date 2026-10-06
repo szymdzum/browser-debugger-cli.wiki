@@ -5,12 +5,25 @@
 ### Requirements
 
 - **Node.js**: 22.12 or higher
-- **Chrome/Chromium**: Latest stable version recommended
+- **A Chromium-based browser**: Chrome, Chromium or Microsoft Edge (latest stable recommended)
 
 ```bash
 npm install -g browser-debugger-cli
 bdg --version
 ```
+
+### Browsers
+
+bdg launches the installed Chrome by default. To use Microsoft Edge (or another Chromium-based browser), set `CHROME_PATH` to its binary:
+
+```bash
+CHROME_PATH="/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge" bdg example.com   # macOS
+CHROME_PATH=/usr/bin/microsoft-edge bdg example.com                                         # Linux
+```
+
+Or start the browser yourself with `--remote-debugging-port=9222 --user-data-dir=<dir>` and attach with `bdg example.com --chrome-ws-url 9222`.
+
+Edge is tested; Brave and Chromium should work the same way. Firefox and Safari are not supported: bdg uses the Chrome DevTools Protocol, which they do not implement.
 
 ### Platform Support
 

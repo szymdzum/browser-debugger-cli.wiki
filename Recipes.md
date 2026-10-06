@@ -330,6 +330,22 @@ bdg cdp Network.clearBrowserCookies
 bdg eval 'Object.keys(localStorage)'
 ```
 
+### Grab Auth Tokens
+
+```bash
+bdg network headers <id> --header authorization          # Bearer token the app sent (id from network list)
+bdg eval "localStorage.getItem('access_token')"          # Token kept in localStorage
+```
+
+### Reuse a Logged-In Session from the Shell
+
+Log in once in the browser, then call the API with its cookies (`HttpOnly` ones included):
+
+```bash
+COOKIES=$(bdg network getCookies --json | jq -r '[.data[] | "\(.name)=\(.value)"] | join("; ")')
+curl -H "Cookie: $COOKIES" localhost:3000/api/me
+```
+
 Keep cookies between sessions with a profile directory: `bdg <url> --user-data-dir ~/.bdg-myapp`.
 
 ## Performance Metrics
@@ -337,6 +353,14 @@ Keep cookies between sessions with a profile directory: `bdg <url> --user-data-d
 ```bash
 bdg cdp Performance.enable
 bdg cdp Performance.getMetrics | jq '.data.result.metrics[] | select(.name | contains("Heap"))'
+bdg cdp Performance.getMetrics --json | jq '.data.result.metrics | from_entries'    # All metrics as one object
+```
+
+Slow it down to see how the page behaves on a weak device or network:
+
+```bash
+bdg cdp Emulation.setCPUThrottlingRate --params '{"rate":4}'
+bdg cdp Network.emulateNetworkConditions --params '{"offline":false,"latency":400,"downloadThroughput":50000,"uploadThroughput":20000}'
 ```
 
 ## Headless Automation
@@ -406,6 +430,15 @@ bdg cdp Emulation.setDeviceMetricsOverride --params '{"width":375,"height":812,"
 bdg cdp Emulation.setUserAgentOverride --params '{"userAgent":"Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15"}'
 bdg page reload
 ```
+
+### Use Microsoft Edge
+
+```bash
+CHROME_PATH="/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge" bdg https://example.com   # macOS
+CHROME_PATH=/usr/bin/microsoft-edge bdg https://example.com                                         # Linux
+```
+
+Every command works the same; any Chromium-based browser can be used this way.
 
 ### Attach to a Chrome You Already Run
 

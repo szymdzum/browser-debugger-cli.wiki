@@ -110,12 +110,19 @@ lsof -i :9222                  # See what is using it
    brew install --cask google-chrome         # macOS
    sudo apt install google-chrome-stable     # Debian/Ubuntu
    ```
+   Or use another Chromium-based browser you already have, e.g. Edge: `CHROME_PATH=/usr/bin/microsoft-edge bdg <url>` (see [Getting Started](Getting-Started#browsers)).
 
-2. **Invalid `--chrome-flags`:** Chrome's own message is shown. Fix or remove the flag. `--remote-debugging-port` is managed by bdg and refused (81).
+2. **Invalid `CHROME_PATH`:** the path does not exist, is a directory (on macOS point to the binary inside the `.app`, e.g. `/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge`) or is not executable. bdg says which and launches nothing.
 
-3. **Profile already open in another Chrome:** use a different `--user-data-dir`.
+3. **Invalid `--chrome-flags`:** Chrome's own message is shown. Fix or remove the flag. `--remote-debugging-port` is managed by bdg and refused (81).
 
-4. **Docker / root on Linux:** the sandbox cannot work there; bdg adds `--no-sandbox` automatically. Force it with `BDG_NO_SANDBOX=1 bdg <url>`.
+4. **Profile already open in another Chrome:** use a different `--user-data-dir`.
+
+5. **Docker / root on Linux:** the sandbox cannot work there; bdg adds `--no-sandbox` automatically. Force it with `BDG_NO_SANDBOX=1 bdg <url>`.
+
+### Firefox or Safari
+
+Not supported: bdg drives the browser through the Chrome DevTools Protocol, which Firefox and Safari do not implement. Use Chrome, Chromium or Edge.
 
 ### "Could not load ..." (exit 80)
 

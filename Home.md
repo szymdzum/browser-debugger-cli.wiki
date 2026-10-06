@@ -113,6 +113,7 @@ bdg stop
 - macOS and Linux (native)
 - Windows via WSL
 - Docker (see `docs/DOCKER.md` in the repository)
+- Browsers: Chrome, Chromium or Microsoft Edge (`CHROME_PATH`); not Firefox or Safari
 - PowerShell/Git Bash (not yet supported)
 
 ## Links
