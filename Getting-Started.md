@@ -95,7 +95,7 @@ bdg dom screenshot page.png                     # Screenshot (sized for vision m
 bdg peek                       # Last network requests and console messages
 bdg network list               # All captured requests (filters, presets)
 bdg console                    # Errors and warnings of the current page
-bdg tail                       # Live view (Ctrl-C to quit)
+bdg peek --follow              # Live view (Ctrl-C to quit)
 ```
 
 ### 4. Use Raw CDP When You Need It

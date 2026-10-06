@@ -20,6 +20,7 @@ bdg cleanup --session a1 --purge   # Remove a named session's directory
 ```bash
 bdg <url> --viewport 1280x800      # Exact viewport for the session
 bdg <url> --color-scheme dark      # Emulate prefers-color-scheme
+bdg <url> --mobile                 # Phone: 390x844 at 3x, touch, mobile user agent
 bdg <url> --chrome-ws-url 9222     # Attach to a running Chrome by its DevTools port
 ```
 
@@ -38,7 +39,7 @@ bdg page info                # URL and title
 bdg page navigate <url>      # Load and wait (--no-wait to return at once)
 bdg page reload
 bdg page back                # / forward
-bdg page emulate --viewport 900x700   # Responsive check (--color-scheme, --reset)
+bdg page emulate --viewport 900x700   # Responsive check (--color-scheme, --mobile, --reset)
 ```
 
 ### DOM Reading
@@ -48,6 +49,8 @@ bdg dom get 0                # Semantic info (--raw for HTML, --full for all tex
 bdg dom layout "#save"       # Position, visibility, covering element, scroll needed
 bdg dom inspect "#save"      # What it looks like (styles, contrast, hints), no screenshot
 bdg dom inspect "#save" --why color   # Which CSS rule sets it, and what it beats
+bdg dom audit contrast       # Page-wide: text below WCAG AA, weakest first (overflow, layers, animations)
+bdg css search -- --brand    # Where a token is set and used, in every stylesheet
 bdg dom form                 # Forms with fields, values, validation
 bdg dom a11y tree            # Accessibility tree
 bdg dom a11y query role=button   # --limit 0 lists all
@@ -104,7 +107,7 @@ bdg dom screenshot shots/ --follow --limit 5   # Sequence of frames
 ### Monitoring
 ```bash
 bdg peek                     # Quick snapshot (network + console)
-bdg tail                     # Live view
+bdg peek --follow            # Live view (bdg tail is deprecated)
 bdg console                  # Errors/warnings, current page
 bdg console --follow         # Stream console
 bdg network list --follow    # Stream requests

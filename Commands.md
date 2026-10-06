@@ -23,6 +23,7 @@ bdg https://example.com             # Full URL
 | `--chrome-ws-url <url>` | Attach to an existing Chrome: its DevTools port (`9222`, `host:port`, `http://host:port`) or a browser/page WebSocket URL |
 | `--viewport <WxH>` | Exact viewport in CSS px for the whole session, e.g. `1280x800` (default: 1920x1080 window) |
 | `--color-scheme <scheme>` | Emulate `prefers-color-scheme`: `light` or `dark` (default: the system setting) |
+| `--mobile` | Emulate a phone: 390x844 viewport (unless `--viewport`) at pixel ratio 3 with mobile layout, touch and an Android Chrome user agent |
 | `--session <name>` | Use a named session (own daemon, Chrome and port); env `BDG_SESSION`. See [Named Sessions](#named-sessions) |
 | `-a, --all` | Record tracking/analytics domains and capture every response body (incl. binary) |
 | `-m, --max-body-size <megabytes>` | Maximum response body size (default 5) |
@@ -131,12 +132,13 @@ bdg page navigate example.com --no-wait      # Return at once
 bdg page navigate example.com --json         # { action, url, title, status }
 bdg page emulate --viewport 900x700          # Change the viewport mid-session (responsive checks)
 bdg page emulate --color-scheme light        # ...or prefers-color-scheme; --reset clears both
+bdg page emulate --mobile                    # A phone (390x844 unless --viewport), touch, mobile user agent
 ```
 
 - Reports the document's HTTP status and warns on 4xx/5xx (`⚠ The page responded with HTTP 404`)
 - Unreachable URL: exit 80. `page back` with no history entry: exit 81
 - A page still loading after the wait gets the same `⚠ The page is still loading …` warning and `data.loading` as `bdg <url>`
-- `page emulate` applies like `--viewport`/`--color-scheme` at start, without a reload. Screenshots and `bdg status` follow it.
+- `page emulate` applies like `--viewport`/`--color-scheme`/`--mobile` at start, without a reload. Screenshots and `bdg status` follow it.
 
 ---
 
@@ -256,9 +258,32 @@ hints  none
 ```
 
 - **Hints** (by default): declarations with no effect, with the reason, the fix and where they are. This covers flex/grid properties without flex or grid, offsets and `z-index` on static elements, sizes on inline elements, `var()` of an unset custom property, and form controls in the browser's font.
-- **`--why`**: `✓` marks the winner and `✗` what it beats, with specificity `[0,2,0]`, `@media` and layer. `var()` values are substituted, and indented lines say where each custom property is set. `[animating: …]` marks values read mid-transition.
+- **`--why`**: `✓` marks the winner and `✗` what it beats, with specificity `[0,2,0]`, `@media` and layer, and the winning rule as written under it. `var()` values are substituted, and indented lines say where each custom property is set. `[animating: …]` marks values read mid-transition. Rules under a `@media`/`@supports` condition that does not apply now are listed too.
+- **Text and contrast** describe the text a user sees (the descendant that draws most of it, also inside shadow roots). Contrast composites translucent ancestors; `≈` marks a value that cannot be exact (blend modes, filters, canvas, an overlay) and says why.
 - Selection is the first rendered match (`--index n` for another). `display: none` elements are still inspected. Secrets are never shown.
 - To check against a Figma design, see [docs/FIGMA_DESIGN_QA.md](https://github.com/szymdzum/browser-debugger-cli/blob/main/docs/FIGMA_DESIGN_QA.md).
+
+### Audit the Whole Page
+
+```bash
+bdg dom audit                                # All checks
+bdg dom audit contrast --level AAA           # Text below WCAG AAA, weakest first
+bdg dom audit overflow                       # What scrolls sideways, cut-off text, scaled images
+bdg dom audit layers animations              # Fixed/sticky elements and running animations
+```
+
+- Contrast is composited like `dom inspect`; `--limit <n>` sets findings per check (default 20)
+- Follow up on a finding with `bdg dom inspect <element>` (e.g. `--why color`)
+
+### Search Stylesheets
+
+```bash
+bdg css search -- --brand                    # Where a custom property is set and used (-- before text starting with -)
+bdg css search "oklch("                      # Rules that use oklch colors
+bdg css search ".btn-primary" --limit 50     # Rules of a class, in every stylesheet
+```
+
+Searches every stylesheet, cross-origin ones included, case-insensitive. Each match shows the rule (long minified rules cut to the selector and the declaration) and `file:line`.
 
 ### Wait for Elements
 
@@ -302,6 +327,7 @@ bdg dom click "button" --index 2                # Third match
 bdg dom click ".row" --double                   # Double-click
 bdg dom click ".row" --right                    # Right-click (context menu)
 bdg dom hover "nav .menu"                       # Hover menus, tooltips
+bdg dom hover --off                             # Move the mouse off the page (closes hover menus)
 
 # Keys
 bdg dom pressKey "#search" Enter
@@ -440,6 +466,7 @@ bdg dom screenshot page.png                     # Full page, resized for vision 
 bdg dom screenshot view.jpg --no-full-page      # Viewport; .jpg/.jpeg is JPEG, else PNG
 bdg dom screenshot full.png --no-resize         # Full resolution
 bdg dom screenshot btn.png "#save"              # One element: selector or query index (or --selector / --index)
+bdg dom screenshot card.png ".card" --padding 16   # Element with page around it (shadows and outline are always included)
 bdg dom screenshot foot.png --scroll "footer"   # Scroll first, capture viewport
 bdg dom screenshot hq.jpg --quality 100
 bdg dom screenshot frames/ --follow --interval 500 --limit 10   # Frame sequence into a directory
@@ -534,13 +561,12 @@ bdg peek --last 50                  # 0 = all
 bdg peek --network                  # Network only (-n); --console (-c) for console only
 bdg peek --type XHR,Fetch           # Resource types
 bdg peek --verbose                  # Full URLs
-bdg peek --follow                   # Refresh every second
-bdg tail                            # Live view, like tail -f (--interval <ms>)
+bdg peek --follow                   # Live view, refreshed every second (--interval <ms>)
 bdg details network <requestId>     # Headers, timing, body (WebSocket messages too)
 bdg details console <index>         # Message with arguments and stack
 ```
 
-`peek --dom` was removed in v0.8.0: use `bdg dom a11y tree` or `bdg dom query` for page structure.
+`bdg tail` is deprecated since v0.12.0: use `bdg peek --follow`. `peek --dom` was removed in v0.8.0: use `bdg dom a11y tree` or `bdg dom query` for page structure.
 
 ---
 

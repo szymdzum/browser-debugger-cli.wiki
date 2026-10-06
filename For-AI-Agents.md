@@ -17,6 +17,7 @@ bdg dom click 2                                                 # The (primary) 
 bdg dom wait ".order-summary" --visible                         # Results shown later: no sleep
 bdg dom layout ".checkout"                                      # Visible? Covered? Below the fold?
 bdg dom inspect ".checkout"                                     # What it looks like, and CSS that has no effect
+bdg dom audit                                                   # Page-wide: contrast, sideways scroll, cut-off text, layers
 ```
 
 1. **`dom layout` instead of screenshots**: it answers "where is it, can a user see it, what covers it, how far to scroll" as text. Take a screenshot only for truly visual questions. **`dom inspect`** answers "what does it look like and why": styles, contrast, hints at CSS that has no effect, and `--why <property>` for the rule that wins

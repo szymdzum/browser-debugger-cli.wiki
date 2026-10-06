@@ -16,6 +16,28 @@ Chrome DevTools Protocol in your terminal. **Designed for AI agents** and develo
 | **[Architecture](Architecture)** | How bdg works: daemon, IPC, session lifecycle |
 | **[Troubleshooting](Troubleshooting)** | Common errors and how to fix them |
 
+## What's New in 0.12.0
+
+0.12.0 comes from a deep review of `dom inspect`: agents new to bdg described, debugged and compared layouts on many real sites, and a second round checked the fixes. Full notes: [GitHub release v0.12.0](https://github.com/szymdzum/browser-debugger-cli/releases/tag/v0.12.0).
+
+- **`bdg dom audit`**: page-wide checks without screenshots or `dom eval`: text below WCAG AA/AAA (weakest first), what makes the page scroll sideways, cut-off text, upscaled or distorted images, fixed/sticky layers and running animations
+- **`bdg css search <text>`**: finds a text in every stylesheet of the page, cross-origin ones included, with the rule and its `file:line` (`bdg css search -- --brand`)
+- **`--mobile`** (`bdg <url> --mobile`, `bdg page emulate --mobile`): a phone with a 390x844 viewport at pixel ratio 3, touch and an Android Chrome user agent
+- **`dom inspect` accuracy**:
+  - text, font and contrast come from the text a user sees;
+  - contrast composites translucent ancestors like the browser and marks approximate values with `≈`;
+  - `--why` answers every shorthand and inherited property and prints the winning rule as written;
+  - fewer false hints; "covered by" names the overlay.
+- **More**:
+  - element screenshots include shadows, outlines and descenders, and `--padding <px>` adds page around the element;
+  - `dom hover --off` closes hover menus;
+  - `dom fill` fills fields inside web components;
+  - `peek --follow --interval <ms>`; `bdg tail` is deprecated in favour of `peek --follow`.
+
+## What's New in 0.11.0
+
+- **`bdg install-skill`**: installs the bdg agent skill for Claude Code (`~/.claude/skills/bdg`) and agents that read `~/.agents/skills` (Codex, Gemini CLI, ...)
+
 ## What's New in 0.10.0
 
 0.10.0 lets an agent see what an element looks like, and why, without a screenshot. Four agents new to bdg worked through styling tasks in three rounds (a broken dashboard, Bootstrap's button colors, Tailwind's responsive heading, MDN's search box). None of them took a screenshot. Full notes: [GitHub release v0.10.0](https://github.com/szymdzum/browser-debugger-cli/releases/tag/v0.10.0).
