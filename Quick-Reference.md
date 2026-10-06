@@ -38,6 +38,7 @@ bdg page info                # URL and title
 bdg page navigate <url>      # Load and wait (--no-wait to return at once)
 bdg page reload
 bdg page back                # / forward
+bdg page emulate --viewport 900x700   # Responsive check (--color-scheme, --reset)
 ```
 
 ### DOM Reading
@@ -45,6 +46,8 @@ bdg page back                # / forward
 bdg dom query "button"       # Find elements [0], [1], ...
 bdg dom get 0                # Semantic info (--raw for HTML, --full for all text)
 bdg dom layout "#save"       # Position, visibility, covering element, scroll needed
+bdg dom inspect "#save"      # What it looks like (styles, contrast, hints), no screenshot
+bdg dom inspect "#save" --why color   # Which CSS rule sets it, and what it beats
 bdg dom form                 # Forms with fields, values, validation
 bdg dom a11y tree            # Accessibility tree
 bdg dom a11y query role=button   # --limit 0 lists all
@@ -254,7 +257,7 @@ bdg console --json | jq '.data.errors'
 2. **JSON output**: `--json` for parsing, `-q` for short human output
 3. **Filter early**: `--preset`, `--filter`, `--type`, `--last`
 4. **Headless**: `--headless` for lighter sessions
-5. **Layout over screenshots**: `dom layout` answers visibility questions in one line
+5. **Layout over screenshots**: `dom layout` answers visibility questions in one line, and `dom inspect` answers what an element looks like and why
 6. **Skip waiting**: `--no-wait` on `page` and interaction commands when you don't need the page to settle
 
 ## Platform-Specific Notes

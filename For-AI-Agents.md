@@ -16,9 +16,10 @@ bdg dom fill 0 "user@example.com"                               # Fill by form i
 bdg dom click 2                                                 # The (primary) button; result shows Page: and New text:
 bdg dom wait ".order-summary" --visible                         # Results shown later: no sleep
 bdg dom layout ".checkout"                                      # Visible? Covered? Below the fold?
+bdg dom inspect ".checkout"                                     # What it looks like, and CSS that has no effect
 ```
 
-1. **`dom layout` instead of screenshots**: it answers "where is it, can a user see it, what covers it, how far to scroll" as text. Take a screenshot only for truly visual questions
+1. **`dom layout` instead of screenshots**: it answers "where is it, can a user see it, what covers it, how far to scroll" as text. Take a screenshot only for truly visual questions. **`dom inspect`** answers "what does it look like and why": styles, contrast, hints at CSS that has no effect, and `--why <property>` for the rule that wins
 2. **`dom wait` instead of `sleep`**: `--visible`, `--text`, `--gone`, `--load`; a timeout (102) says what the page showed last
 3. **Read the action's effect instead of a follow-up `eval`**: `Page: navigated to …`, `New text: "…"`, the request list, `⚠ … (no visible effect observed …)` and the `valueMismatch` / `movedTo` warning of `dom fill` tell you whether it worked (see [Action Results](Commands#action-results))
 4. **`dom form` indices**: fill and click by the numbers it prints; it lists forms in an open dialog first and says `READY to submit` or what is still empty

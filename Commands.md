@@ -129,11 +129,14 @@ bdg page back                                # History back / forward
 bdg page forward
 bdg page navigate example.com --no-wait      # Return at once
 bdg page navigate example.com --json         # { action, url, title, status }
+bdg page emulate --viewport 900x700          # Change the viewport mid-session (responsive checks)
+bdg page emulate --color-scheme light        # ...or prefers-color-scheme; --reset clears both
 ```
 
 - Reports the document's HTTP status and warns on 4xx/5xx (`⚠ The page responded with HTTP 404`)
 - Unreachable URL: exit 80. `page back` with no history entry: exit 81
 - A page still loading after the wait gets the same `⚠ The page is still loading …` warning and `data.loading` as `bdg <url>`
+- `page emulate` applies like `--viewport`/`--color-scheme` at start, without a reload. Screenshots and `bdg status` follow it.
 
 ---
 
@@ -228,6 +231,34 @@ Page: viewport 1280×720, scrolled to 0,0, document 1280×2500
 - `coveredBy` names an overlay or sticky header over the element; `clippedBy` a scroll container it is scrolled out of; `inert` and `invisible` (e.g. `opacity: 0 on div#menu`) flag elements a user cannot use or see
 - `scrollBy` (JSON) is the smallest scroll for a partly visible element and centres one out of view; fixed and sticky elements get `offScreenReason` instead; a scroll-locked page (open consent or modal dialog) says `page scrolling is locked` and names the dialog
 - Accounts for same-origin iframes, scroll containers, `zoom` and `transform: scale()`
+
+### Inspect an Element's Styles (instead of a screenshot)
+
+```bash
+bdg dom inspect "#save"                      # Styles grouped like Figma Dev Mode, hints, child tree
+bdg dom inspect ".card" --tree 3             # Deeper child tree (--tree 0 for none)
+bdg dom inspect "#save" --rules              # Which CSS rule sets each property (file:line)
+bdg dom inspect "h1" --why font-size         # Every declaration of one property, the winner first
+bdg dom inspect ".btn" --props color,padding --rules   # Only these properties
+bdg dom inspect ".btn" --props '--bs-btn-*'  # Custom properties (--* for all)
+bdg dom inspect "#save" --json               # Figma-aligned JSON (fills, strokes, effects, sizing)
+```
+
+```text
+button.btn.btn-primary "Export" 66.5x31 @530,207
+box    p 8 14
+layout inline-block
+parent div.actions block · in-parent l0 t0 r793.5 b26
+text   Arial 400 13.3/normal · color #fff · contrast 1.95 fail · align center
+fill   bg #9db8ff
+border radius 8
+hints  none
+```
+
+- **Hints** (by default): declarations with no effect, with the reason, the fix and where they are. This covers flex/grid properties without flex or grid, offsets and `z-index` on static elements, sizes on inline elements, `var()` of an unset custom property, and form controls in the browser's font.
+- **`--why`**: `✓` marks the winner and `✗` what it beats, with specificity `[0,2,0]`, `@media` and layer. `var()` values are substituted, and indented lines say where each custom property is set. `[animating: …]` marks values read mid-transition.
+- Selection is the first rendered match (`--index n` for another). `display: none` elements are still inspected. Secrets are never shown.
+- To check against a Figma design, see [docs/FIGMA_DESIGN_QA.md](https://github.com/szymdzum/browser-debugger-cli/blob/main/docs/FIGMA_DESIGN_QA.md).
 
 ### Wait for Elements
 

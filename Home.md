@@ -2,7 +2,7 @@
 
 Chrome DevTools Protocol in your terminal. **Designed for AI agents** and developers who want direct browser control without framework overhead.
 
-> Current release: **v0.9.0** ([release notes](https://github.com/szymdzum/browser-debugger-cli/releases/tag/v0.9.0), [changelog](https://github.com/szymdzum/browser-debugger-cli/blob/main/CHANGELOG.md)). See [What's New in 0.9.0](#whats-new-in-090) below.
+> Current release: **v0.10.0** ([release notes](https://github.com/szymdzum/browser-debugger-cli/releases/tag/v0.10.0), [changelog](https://github.com/szymdzum/browser-debugger-cli/blob/main/CHANGELOG.md)). See [What's New in 0.10.0](#whats-new-in-0100) below.
 
 ## Quick Navigation
 
@@ -15,6 +15,25 @@ Chrome DevTools Protocol in your terminal. **Designed for AI agents** and develo
 | **[Quick Reference](Quick-Reference)** | Fast lookup: commands, filters, exit codes, quick fixes |
 | **[Architecture](Architecture)** | How bdg works: daemon, IPC, session lifecycle |
 | **[Troubleshooting](Troubleshooting)** | Common errors and how to fix them |
+
+## What's New in 0.10.0
+
+0.10.0 lets an agent see what an element looks like, and why, without a screenshot. Four agents new to bdg worked through styling tasks in three rounds (a broken dashboard, Bootstrap's button colors, Tailwind's responsive heading, MDN's search box). None of them took a screenshot. Full notes: [GitHub release v0.10.0](https://github.com/szymdzum/browser-debugger-cli/releases/tag/v0.10.0).
+
+- **`bdg dom inspect <selector>`**: an element's styles grouped like Figma Dev Mode, in about 60–100 tokens:
+  - box and layout, including the parent's layout and the distances to its edges;
+  - text, with the font Chrome rendered and WCAG contrast;
+  - fills, borders, effects and pseudo-elements;
+  - a child tree.
+- **Hints**: declarations that have no effect, with the reason, the fix and the file and line (`justify-content: space-between has no effect: display is block → use display: flex or grid on this element · in .topbar (app.css:4)`)
+- **`--rules` / `--why <property>`**: which CSS rule sets each value and what it beats. The output includes specificity, media conditions and layers, `var()` values substituted with where each custom property is set, and a warning when a transition is still running.
+- **`bdg page emulate --viewport 900x700`** (or `--color-scheme light`, `--reset`): change the viewport or color scheme mid-session
+- **[Checking a page against a Figma design](https://github.com/szymdzum/browser-debugger-cli/blob/main/docs/FIGMA_DESIGN_QA.md)** with the Figma MCP server and `dom inspect --json --rules`
+- **More**:
+  - `bdg cdp` exits 81 for bad parameters and 83 for a missing node, instead of 110;
+  - a selector that tries to cross into a shadow root says which selector works;
+  - `dom inspect --props '--*'` lists custom properties;
+  - Preact handlers in `dom listeners`.
 
 ## What's New in 0.9.0
 

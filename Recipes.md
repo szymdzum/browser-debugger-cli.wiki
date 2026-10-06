@@ -255,7 +255,7 @@ bdg dom click 0
 
 ```bash
 bdg https://example.com --viewport 1280x800 --color-scheme dark
-bdg status                          # Viewport: 1265×800 (--viewport 1280x800)
+bdg status                          # Viewport: 1265×800 (emulated 1280x800)
 bdg dom screenshot dark.png
 ```
 
@@ -264,6 +264,24 @@ bdg dom screenshot dark.png
 ```bash
 bdg dom layout ".cta"
 # [0] a.cta "Sign up"  420,1180 120×40  below fold (scroll down 500px to centre it)
+```
+
+### Why Does It Look Like That? (without a screenshot)
+
+```bash
+bdg dom inspect ".topbar"            # hints: justify-content has no effect: display is block → …
+bdg dom inspect ".btn-primary" --why background-color
+# why    background-color = #9db8ff
+#          ✓ background: #9db8ff  .card .btn (app.css:18) [0,2,0]
+#          ✗ background: #4f8cff  .btn-primary (app.css:17) [0,1,0]
+```
+
+### Check a Breakpoint
+
+```bash
+bdg page emulate --viewport 900x700
+bdg dom inspect h1 --props font-size,line-height --rules
+bdg page emulate --reset
 ```
 
 ### Mobile Screenshot
