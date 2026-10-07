@@ -6,7 +6,7 @@ First steps for any problem:
 
 ```bash
 bdg status --verbose          # Is a session running? Which Chrome, port, profile?
-bdg sessions                  # All sessions, incl. crashed or stale named ones
+bdg sessions                  # All sessions, incl. crashed, stale or ended ones
 bdg cleanup                   # Remove leftovers of a crashed session
 bdg cleanup --force           # Kill a stuck session (bdg's daemon + its Chrome only)
 ```
@@ -134,7 +134,7 @@ The URL cannot be reached at all (server not running, DNS failure, missing file)
 
 ### Headless Mode Differences
 
-bdg runs headless unless `DISPLAY`/`WAYLAND_DISPLAY` is set. Use `--no-headless` to see the window, `--headless` to force headless. Headless Chrome sends the regular Chrome user agent.
+On macOS Chrome gets a window unless the shell came in over SSH or `CI` is set (`CI=false`/`0` don't count); on Linux when `DISPLAY`/`WAYLAND_DISPLAY` is set. Everywhere else it runs headless. Use `--no-headless` to see the window, `--headless` to force headless (agents running unattended on a Mac should). Headless Chrome sends the regular Chrome user agent.
 
 ## DOM Issues
 
@@ -196,6 +196,18 @@ The page is usable again; re-run the command
 ```
 
 A script on the page (e.g. an endless loop) kept it from answering. bdg terminated it; re-run the command. `bdg eval` scripts are also stopped after 20 s, and a promise that never settles exits 102.
+
+### The page crashed (exit 107)
+
+```text
+⚠ The page crashed at 18:42:10 (renderer gone); bdg page reload brings it back
+```
+
+The page's renderer is gone (out of memory, a Chrome bug, a killed process), but the session is still up. `status`, `peek`, `console` and `network list` show the warning; commands that need the page exit 107 at once. Run `bdg page reload` (or `bdg page navigate <url>`).
+
+### Action fails on a page that replaced built-ins (exit 90)
+
+Anti-bot scripts and old libraries (MooTools) replace built-ins like `getBoundingClientRect` or `dispatchEvent`. When that breaks an action's script, the error names the replaced built-ins and what was thrown. Try `bdg dom eval` to act on the element directly. Read commands (`dom query`, `get`, `layout`, `inspect`, ...) are not affected.
 
 ### `dom eval` fails with exit 91
 
@@ -275,7 +287,7 @@ The session directory must be a writable directory with a short enough path for 
 | 87 | Stale index | Re-run `bdg dom query` |
 | 88 | No forms found | Check the page |
 | 89 | Form in iframe | Follow the message |
-| 90 | Conflicts with session state | Follow the message |
+| 90 | Conflicts with session state, or the page replaced a built-in an action uses | Follow the message |
 | 91 | Script threw | Fix the JavaScript |
 | 100 | Chrome launch failed | Check Chrome, port, flags |
 | 101 | CDP connection failed | `bdg status`; restart |
@@ -284,6 +296,7 @@ The session directory must be a writable directory with a short enough path for 
 | 104 | Unhandled exception | Report a bug |
 | 105 | Signal handler error | Restart session |
 | 106 | Session start failed | Check Chrome |
+| 107 | Page crashed | `bdg page reload` |
 | 110 | Software error | Check `daemon.log`, report |
 | 130 | Interrupted (Ctrl-C) | - |
 | 143 | Terminated (SIGTERM) | - |

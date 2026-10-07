@@ -47,7 +47,7 @@ bdg example.com
 ```
 
 This:
-- Launches Chrome with the DevTools Protocol enabled (headless unless `DISPLAY`/`WAYLAND_DISPLAY` is set; force with `--headless` / `--no-headless`)
+- Launches Chrome with the DevTools Protocol enabled (with a window on macOS, unless over SSH or `CI` is set, and on Linux when `DISPLAY`/`WAYLAND_DISPLAY` is set; headless otherwise; force with `--headless` / `--no-headless`)
 - Starts the background session that keeps the connection open
 - Opens the URL and waits until the page has loaded
 

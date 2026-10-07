@@ -2,7 +2,7 @@
 
 Chrome DevTools Protocol in your terminal. **Designed for AI agents** and developers who want direct browser control without framework overhead.
 
-> Current release: **v0.10.0** ([release notes](https://github.com/szymdzum/browser-debugger-cli/releases/tag/v0.10.0), [changelog](https://github.com/szymdzum/browser-debugger-cli/blob/main/CHANGELOG.md)). See [What's New in 0.10.0](#whats-new-in-0100) below.
+> Current release: **v0.13.0** ([release notes](https://github.com/szymdzum/browser-debugger-cli/releases/tag/v0.13.0), [changelog](https://github.com/szymdzum/browser-debugger-cli/blob/main/CHANGELOG.md)). See [What's New in 0.13.0](#whats-new-in-0130) below.
 
 ## Quick Navigation
 
@@ -15,6 +15,30 @@ Chrome DevTools Protocol in your terminal. **Designed for AI agents** and develo
 | **[Quick Reference](Quick-Reference)** | Fast lookup: commands, filters, exit codes, quick fixes |
 | **[Architecture](Architecture)** | How bdg works: daemon, IPC, session lifecycle |
 | **[Troubleshooting](Troubleshooting)** | Common errors and how to fix them |
+
+## What's New in 0.13.0
+
+0.13.0 is about trust in bdg's answers. Seven cloud test agents and a retest by eight fresh agents on real sites looked for places where bdg gave a wrong answer with exit 0. Full notes: [GitHub release v0.13.0](https://github.com/szymdzum/browser-debugger-cli/releases/tag/v0.13.0).
+
+**Breaking changes:**
+
+- **`bdg cdp` prints text without `--json`**: lists, `--describe` and results are readable text. Scripts that parse its output need `--json`.
+- **`bdg --help --json` is compact**: 29 KB instead of 173 KB. `bdg <command> --help --json` describes one command in full; `--full` prints the previous tree.
+- **`dom query`** indexes the first 1000 matches and lists 50 (`--json`: 1000) with the total; `--limit <n>` lists more (0 = all).
+- **`dom audit contrast`** counts in `failing` only text it can measure exactly; text over images and gradients is counted as `uncertain`.
+- **Follow modes** stop with exit 83 when their session ends, exit 130/143 on Ctrl-C/SIGTERM, and print NDJSON with `--json`.
+- **Chrome gets a window on macOS by default** (unless over SSH or `CI` is set). Agents running unattended on a Mac should pass `--headless`.
+- **New exit codes**: 107 (`PAGE_CRASHED`), and 90 when the page broke an action's script by replacing a built-in.
+
+**Fixes:**
+
+- `dom form --json` no longer contains passwords; an index from an earlier document exits 87 instead of acting on another page's element.
+- Pages that replace built-ins (`querySelectorAll`, `JSON.stringify`, MooTools): read commands run in bdg's isolated world; actions say what the page replaced.
+- Web components read through their shadow roots, with slotted content in place; `dom get` adds a `Text:` line when the accessible name differs from the visible text.
+- A crashed page is reported by `status`, `peek`, `console` and `network list`; `bdg page reload` brings it back.
+- `bdg sessions` lists ended sessions with why and when; `bdg stop` returns once the daemon has exited; no Chrome is left behind after a second start or a lost `chrome.pid`.
+- `console` keeps the newest 10000 messages (not the first) and says how many were dropped.
+- `bdg install-skill` keeps an edited skill as `SKILL.md.bak`.
 
 ## What's New in 0.12.0
 

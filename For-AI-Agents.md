@@ -32,8 +32,11 @@ bdg dom audit                                                   # Page-wide: con
 **Agents don't need external docs** - bdg describes itself:
 
 ```bash
-# Everything the CLI can do: commands, options, exit codes
+# Everything the CLI can do: commands, options, exit codes (~29 KB)
 bdg --help --json
+
+# One command in full: option behaviors, defaults, choices, examples
+bdg dom query --help --json
 
 # What CDP domains exist?
 bdg cdp --list
@@ -61,7 +64,7 @@ bdg cdp Storage.getCookies                  # 3. Execute
 
 ### Machine-Readable Help
 
-`bdg --help --json` returns the full command tree (every option with `takesValue` / `required`), all exit codes, task mappings (task → command, with the CDP alternative) and the current runtime state (whether a session is active).
+`bdg --help --json` is compact (~29 KB, about 7k tokens): a command tree with each command's name, first description line, arguments and flags, plus all exit codes, task mappings (task → command, with the CDP alternative), decision trees and the current runtime state (whether a session is active). `bdg <command> --help --json` describes one command in full (option behaviors, defaults, choices, help text with examples). `bdg --help --json --full` prints the whole full tree (~120 KB). Help JSON is not indented.
 
 ```bash
 bdg --help --json | jq -r '.exitCodes[] | "\(.code) \(.name)"'
@@ -90,7 +93,7 @@ Every command that accepts `--json` (`-j`) prints exactly **one** envelope to st
 
 - `exitCode` always equals the process exit code
 - Usage errors (unknown option, missing argument) are envelopes too, with exit 81
-- Follow modes (`console -f --json`, `network list -f --json`, `peek -f --json`) print one envelope per update
+- Follow modes (`console -f --json`, `network list -f --json`, `peek -f --json`) print one compact envelope per line (NDJSON), and one error line per failed refresh. They stop with exit 83 when the session ends, 130 on Ctrl-C, 143 on SIGTERM
 - `--json` may come before or after the subcommand (`bdg --json peek` = `bdg peek --json`)
 
 Common paths: `.data.nodes` (`dom query`, `a11y tree`), `.data.requests` (`network list`), `.data.network` / `.data.console` (`peek`), `.data.result` (`dom eval`, `cdp`).
@@ -112,7 +115,7 @@ Common paths: `.data.nodes` (`dom query`, `a11y tree`), `.data.requests` (`netwo
 | 87 | STALE_CACHE | Index points at an element that is gone: re-run the query |
 | 88 | NO_FORMS_FOUND | No forms on the page |
 | 89 | FORM_IN_IFRAME | Form is inside an iframe |
-| 90 | RESOURCE_CONFLICT | Conflicts with the current state (e.g. start cancelled by `bdg stop`) |
+| 90 | RESOURCE_CONFLICT | Conflicts with the current state (e.g. start cancelled by `bdg stop`, or the page replaced a built-in an action's script uses) |
 | 91 | SCRIPT_ERROR | The script given to `dom eval` threw |
 | **100-119** | **Software errors** | **External or internal failure; may retry** |
 | 100 | CHROME_LAUNCH_FAILURE | Chrome failed to launch (also: port in use) |
@@ -122,9 +125,10 @@ Common paths: `.data.nodes` (`dom query`, `a11y tree`), `.data.requests` (`netwo
 | 104 | UNHANDLED_EXCEPTION | Internal bug |
 | 105 | SIGNAL_HANDLER_ERROR | Signal handling failed |
 | 106 | SESSION_START_FAILURE | Session failed to start |
+| 107 | PAGE_CRASHED | The page's renderer crashed: `bdg page reload` brings it back |
 | 110 | SOFTWARE_ERROR | Generic software error |
-| **130** | INTERRUPTED | Ctrl-C (a start in progress is cancelled) |
-| **143** | TERMINATED | SIGTERM (a start in progress is cancelled) |
+| **130** | INTERRUPTED | Ctrl-C (a start in progress is cancelled; also ends follow modes) |
+| **143** | TERMINATED | SIGTERM (a start in progress is cancelled; also ends follow modes) |
 
 ### Agent Decision Logic
 
@@ -136,6 +140,7 @@ case $? in
   87)      bdg dom query "button" ;;            # Stale index: re-query
   8[0-9]|9[0-9]) jq -r .error out.json ;;       # Other user error: fix input, don't retry blindly
   102)     sleep 1 ;;                           # Page was busy/frozen: it is usable again, retry
+  107)     bdg page reload ;;                   # Page crashed: reload, then retry
   10[0-9]|11[0-9]) ;;                           # Other software error: retry with backoff or report
   130|143) exit ;;                              # Interrupted
 esac
@@ -154,6 +159,8 @@ Errors carry a `suggestion` (JSON) or a second line (human output) with the next
 | Page busy with a script | 102 | `The page is usable again; re-run the command` |
 | `dom wait` timed out on hidden matches | 102 | `The matches are hidden; see why with bdg dom layout 'div#finish'` |
 | Element not found while the page loads | 83 | Suggests `bdg dom wait` |
+| Page crashed (renderer gone) | 107 | `Load it again with: bdg page reload (or start a new session: bdg <url>)` |
+| Action script broken by the page's replaced built-ins | 90 | Names the replaced built-ins; try `bdg dom eval` |
 
 Successful human output often ends with **Next steps** (e.g. `bdg dom get 0 --raw` after a query). These are meant to be copy-pasted.
 
@@ -174,7 +181,8 @@ bdg dom screenshot page.png         # Resized to ~1,600 tokens for vision models
 ```
 
 - Semantic output (`[Role] "Name" (properties)`) instead of HTML
-- Previews show the rendered text only; `dom query` and `dom a11y query` list the first 50 matches (`--limit` for a11y)
+- Previews show the rendered text only; `dom query` and `dom a11y query` list the first 50 matches (`--limit <n>` for more, 0 = all); `dom query` indexes the first 1000
+- `bdg --help --json` is about 7k tokens; ask for one command with `bdg <command> --help --json`
 - The session start prints 4-7 lines; `dom query` ends with one `Next:` line
 - Tracking/ad requests and binary bodies are skipped unless `--all`
 

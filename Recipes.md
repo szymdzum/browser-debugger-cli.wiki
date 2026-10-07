@@ -325,7 +325,7 @@ bdg eval 'document.querySelector("meta[name=description]")?.content'
 ```bash
 bdg network getCookies
 bdg network getCookies --json | jq '.data'
-bdg cdp Network.getCookies | jq '.data.result.cookies[] | select(.httpOnly)'
+bdg cdp Network.getCookies --json | jq '.data.result.cookies[] | select(.httpOnly)'
 bdg cdp Network.clearBrowserCookies
 bdg eval 'Object.keys(localStorage)'
 ```
@@ -352,7 +352,7 @@ Keep cookies between sessions with a profile directory: `bdg <url> --user-data-d
 
 ```bash
 bdg cdp Performance.enable
-bdg cdp Performance.getMetrics | jq '.data.result.metrics[] | select(.name | contains("Heap"))'
+bdg cdp Performance.getMetrics --json | jq '.data.result.metrics[] | select(.name | contains("Heap"))'
 bdg cdp Performance.getMetrics --json | jq '.data.result.metrics | from_entries'    # All metrics as one object
 ```
 

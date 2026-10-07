@@ -1,6 +1,6 @@
 # Commands Reference
 
-Complete command reference for bdg v0.9.0. The authoritative, machine-readable version is `bdg --help --json`; every command also has `bdg <command> --help`.
+Complete command reference for bdg v0.13.0. The authoritative, machine-readable version is `bdg --help --json` (compact; `bdg <command> --help --json` describes one command in full); every command also has `bdg <command> --help`.
 
 ## Session Lifecycle
 
@@ -17,7 +17,7 @@ bdg https://example.com             # Full URL
 |------|-------------|
 | `-p, --port <number>` | Chrome debugging port (default 9222; the last port is remembered per session directory) |
 | `-t, --timeout <seconds>` | Stop the session this many seconds after the page has loaded |
-| `--headless` / `--no-headless` | Run Chrome without / with a window (default: headless unless `DISPLAY` or `WAYLAND_DISPLAY` is set) |
+| `--headless` / `--no-headless` | Run Chrome without / with a window (default: a window on macOS unless over SSH or `CI` is set, on Linux when `DISPLAY` or `WAYLAND_DISPLAY` is set; `CI=false`/`0` don't count). Agents running unattended on a Mac should pass `--headless` |
 | `-u, --user-data-dir <path>` | Chrome profile directory (default: `~/.bdg/chrome-profile`) |
 | `--chrome-flags <flags>` | Extra Chrome flags, space-separated (or `BDG_CHROME_FLAGS`) |
 | `--chrome-ws-url <url>` | Attach to an existing Chrome: its DevTools port (`9222`, `host:port`, `http://host:port`) or a browser/page WebSocket URL |
@@ -76,13 +76,17 @@ Color scheme:     prefers-color-scheme: dark (from the system setting)
 
 Without a session: `{ "active": false }`, plus `lastSession` (`reason`, `endedAt`) when the last session ended on its own (Chrome crashed, page closed, `--timeout` reached). Exit code 0 either way.
 
+#### Crashed Page
+
+When the page's renderer crashes, the session stays up but the page cannot answer. `bdg status`, `peek`, `console` and `network list` start with `⚠ The page crashed at 18:42:10 (renderer gone); bdg page reload brings it back` (JSON `pageState.crashedAt`, `pageCrashedAt`). Commands that need the page exit **107** (`PAGE_CRASHED`) at once. `bdg page reload` (or `page navigate`) brings the page back.
+
 ### Stop Session
 
 ```bash
 bdg stop                            # Close Chrome (if bdg launched it) and end the session
 ```
 
-`--kill-chrome` is still accepted but has no extra effect. A Chrome attached with `--chrome-ws-url` keeps running.
+`bdg stop` returns once the daemon has exited (up to 3 s; after that it warns and still exits 0). `--kill-chrome` is still accepted but has no extra effect. A Chrome attached with `--chrome-ws-url` keeps running.
 
 ### Cleanup
 
@@ -93,6 +97,15 @@ bdg cleanup --remove-output         # Also remove a legacy session.json
 ```
 
 `--aggressive` is an alias for `--force`. Neither touches Chrome processes bdg did not launch.
+
+### Install the Agent Skill
+
+```bash
+bdg install-skill                   # ~/.claude/skills/bdg and ~/.agents/skills/bdg
+bdg install-skill --claude          # Only Claude Code (--agents: only ~/.agents/skills)
+```
+
+A copy that differs from the one installed (older, or edited by you) is kept as `SKILL.md.bak` next to it (JSON `backup`). When one target cannot be written (exit 82), the other is still installed.
 
 ### Named Sessions
 
@@ -115,7 +128,7 @@ SESSION    STATE   PORT  PID    URL
 - `--session` wins over `BDG_SESSION`; without either, the default session is used as before
 - Names are 1-40 letters, digits, `-` or `_`, start with a letter or digit, and are lower-cased (`ALPHA` is `alpha`)
 - Without `--port`, a named session takes the first free port from 9223 up
-- `bdg sessions` also lists `crashed` (Chrome still running) and `stale` (files left) sessions with their cleanup command
+- `bdg sessions` also lists `crashed` (Chrome still running) and `stale` (files left) sessions with their cleanup command, and sessions that ended without `bdg stop` (Chrome crashed or closed, page closed, `--timeout`) as `ended`, with why and when (JSON `endReason`, `endedAt`) until they start again or `bdg cleanup` runs
 - `--purge` needs `--session`
 
 ---
@@ -176,6 +189,10 @@ bdg dom click 'tr:text-is("Ada Lovelace") > td button'        # Button in a tabl
 
 Cross-origin iframes and closed shadow roots are not searched (use `dom eval --frame` for cross-origin iframes). While the page is still loading, "not found" errors say so and suggest `bdg dom wait`.
 
+### Pages That Replace Built-ins
+
+Some pages (anti-bot scripts, old libraries like MooTools) replace browser built-ins such as `querySelectorAll` or `JSON.stringify`. `dom query`, `get`, `inspect`, `layout`, `audit`, `wait`, `form`, `a11y` and `screenshot` run in bdg's isolated world and are not affected. Actions run in the page's world: when the page replaced the selector search, they find the element in bdg's world and warn (`--json`: `replacedBuiltins`); when their script fails because of a replaced built-in, they exit **90** naming it. `dom eval`, `dom listeners` and `bdg cdp` run in the page's world.
+
 ### Indices
 
 `dom query`, `dom form` and `dom a11y query` number their results from **0**. Use the number instead of a selector in later commands (`bdg dom click 0`, `layout 0`, `get 0`). An index addresses that exact element; if it is gone (removed, page navigated), the command exits **87**: re-run the query.
@@ -188,12 +205,13 @@ One cache holds the last of these lists, and the output says which one an index 
 
 ```bash
 bdg dom query "button"              # [0] <button type="submit"> Sign in ...
-bdg dom query ".error" --json       # { selector, count, nodes: [{ index, nodeId, tag, id?, preview?, inViewport?, ... }] }
+bdg dom query "div" --limit 200     # List 200 matches (0 = all)
+bdg dom query ".error" --json       # { selector, count, nodes: [{ index, nodeId, tag, id?, preview?, inViewport?, ... }], omitted?, indexed? }
 ```
 
 - Previews are the rendered text (hidden parts, close buttons and `aria-hidden` icons left out)
 - Matches outside the viewport or hidden are marked `(below fold)`, `(hidden)`, ...; `--json` has `inViewport` for the first 100
-- Human output lists the first 50 matches; `--json` has all
+- The first 1000 matches are described and indexed; human output lists 50 of them (`--json`: 1000) with the total count. `--limit <n>` lists that many (0 = all). An index past the indexed matches says so and how to index more. JSON: `count` (all matches), `nodes`, `omitted`, `indexed`
 - Ends with one `Next:` line: `bdg dom get 0 (text), bdg dom get 0 --raw (HTML), bdg dom layout 0 (position)`
 - No match: exit 83; for a single id or class the error suggests up to 3 similar ones (`Did you mean #remove-sauce-labs-backpack? (similar id on the page)`)
 
@@ -544,12 +562,15 @@ bdg console                         # Current page: errors and warnings, dedupli
 bdg console --list                  # All messages, chronological (-l)
 bdg console --history               # All page loads, not just the current one (-H)
 bdg console --level error           # error, warning, info (includes log), debug
-bdg console --last 3                # The last 3 messages
+bdg console --last 3                # The last 3 messages (summary: the newest 3 distinct errors and warnings)
 bdg console --follow                # Stream new messages (-f)
 bdg console --json                  # { errors, warnings, summary }
 ```
 
 Objects are expanded, format strings (`%s`, `%d`) are applied, and browser messages (failed loads, CORS, security) and messages from iframes and workers are included.
+
+- The summary lists the newest 50 distinct errors and warnings, with a note for the rest; `--last <n>` sets how many (0 = all)
+- The session keeps the newest 10000 messages; `console` and `peek` say how many older ones were dropped (JSON `dropped`, `totals.consoleDropped`). Message indices stay stable
 
 ---
 
@@ -566,6 +587,12 @@ bdg details network <requestId>     # Headers, timing, body (WebSocket messages 
 bdg details console <index>         # Message with arguments and stack
 ```
 
+**Follow modes** (`peek --follow`, `console --follow`, `network list --follow`):
+
+- stop with exit 83 when the session they follow ends (`The session ended; stopped following`);
+- exit 130 on Ctrl-C and 143 on SIGTERM;
+- with `--json`, print one compact envelope per line (NDJSON), and one error line per failed refresh.
+
 `bdg tail` is deprecated since v0.12.0: use `bdg peek --follow`. `peek --dom` was removed in v0.8.0: use `bdg dom a11y tree` or `bdg dom query` for page structure.
 
 ---
@@ -580,10 +607,10 @@ bdg cdp Network --search cookie     # Search one domain
 bdg cdp Network.getCookies --describe
 bdg cdp Network.getCookies          # Execute (method names are case-insensitive)
 bdg cdp Runtime.evaluate --params '{"expression":"document.title","returnByValue":true}'
-bdg cdp Network.getCookies | jq '.data.result.cookies[] | select(.httpOnly)'
+bdg cdp Network.getCookies --json | jq '.data.result.cookies[] | select(.httpOnly)'
 ```
 
-Results come as `{ data: { method, result } }`. A few methods that would break the session are blocked and point to the bdg command to use instead (`Page.close`, `Browser.close` → `bdg stop`; `Page.captureScreenshot` → `bdg dom screenshot`).
+Without `--json`, `bdg cdp` prints text: lists and search results one line each, `--describe` with parameters, return values and an example, a method's result as indented JSON (`<Method>: done (no result data)` when empty), errors on stderr. Scripts that parse its output need `--json`, which gives `{ data: { method, result } }`. A method whose result reports a page exception (`Runtime.evaluate` of a throwing script) exits 91. A few methods that would break the session are blocked and point to the bdg command to use instead (`Page.close`, `Browser.close` → `bdg stop`; `Page.captureScreenshot` → `bdg dom screenshot`).
 
 ---
 
@@ -605,7 +632,7 @@ Every `--json` output is one envelope on stdout; logs and hints go to stderr.
 }
 ```
 
-`exitCode` equals the process exit code. Follow modes (`-f --json`) print one envelope per update. See [For AI Agents](For-AI-Agents#json-envelope).
+`exitCode` equals the process exit code. Follow modes (`-f --json`) print one compact envelope per line (NDJSON). See [For AI Agents](For-AI-Agents#json-envelope).
 
 ---
 
@@ -619,7 +646,7 @@ Every `--json` output is one envelope on stdout; logs and hints go to stderr.
 | `--debug` | Debug logging |
 | `--help` | Help for any command |
 | `-V, --version` | Version (`--version --json` for JSON) |
-| `--help --json` | Machine-readable schema: commands, options, exit codes |
+| `--help --json` | Compact machine-readable schema: commands, options, exit codes (`bdg <command> --help --json` for one command in full, `--full` for the whole tree) |
 
 ## Environment Variables
 

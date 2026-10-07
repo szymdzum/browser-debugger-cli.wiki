@@ -26,7 +26,8 @@ bdg <url> --chrome-ws-url 9222     # Attach to a running Chrome by its DevTools 
 
 ### Discovery
 ```bash
-bdg --help --json            # Commands, options, exit codes
+bdg --help --json            # Commands, options, exit codes (compact)
+bdg <command> --help --json  # One command in full
 bdg cdp --list               # All CDP domains
 bdg cdp Network --list       # Methods in a domain
 bdg cdp --search <keyword>   # Search by keyword
@@ -183,7 +184,7 @@ bdg <command> --json | jq '.data'
 | 87 | STALE_CACHE | Re-run `bdg dom query` |
 | 88 | NO_FORMS_FOUND | No forms on the page |
 | 89 | FORM_IN_IFRAME | Use the iframe's fields as the message says |
-| 90 | RESOURCE_CONFLICT | Request conflicts with the session state |
+| 90 | RESOURCE_CONFLICT | Request conflicts with the session state, or the page replaced a built-in an action uses |
 | 91 | SCRIPT_ERROR | Fix the JavaScript passed to `eval` |
 | **100-119** | **Software errors** | **Retry with backoff, or report** |
 | 100 | CHROME_LAUNCH_FAILURE | Check Chrome / use another `--port` |
@@ -193,9 +194,10 @@ bdg <command> --json | jq '.data'
 | 104 | UNHANDLED_EXCEPTION | Report a bug |
 | 105 | SIGNAL_HANDLER_ERROR | Restart the session |
 | 106 | SESSION_START_FAILURE | Chrome launch or CDP connection failed |
+| 107 | PAGE_CRASHED | `bdg page reload` |
 | 110 | SOFTWARE_ERROR | Check `~/.bdg/daemon.log`, report |
-| **130** | INTERRUPTED | Ctrl-C |
-| **143** | TERMINATED | SIGTERM |
+| **130** | INTERRUPTED | Ctrl-C (also ends follow modes) |
+| **143** | TERMINATED | SIGTERM (also ends follow modes) |
 
 ## Troubleshooting Flowchart
 
@@ -208,6 +210,7 @@ Command fails?
 ├─ Exit 100 "Port ... in use"   → bdg <url> --port 9842, or bdg cleanup --force
 ├─ Exit 102 dom wait timed out  → read "last seen", check with bdg dom layout
 ├─ Exit 102 page busy/no answer → re-run; bdg cleanup --force if the session is frozen
+├─ Exit 107 page crashed        → bdg page reload
 └─ Anything stuck               → bdg cleanup --force
 ```
 
@@ -220,6 +223,7 @@ Command fails?
 | "Port 9222 is already in use" | `bdg <url> --port 9223` or `bdg cleanup --force` |
 | Session hangs / does not respond | `bdg cleanup --force` |
 | Chrome left after a crash | `bdg cleanup` |
+| "The page crashed" (exit 107) | `bdg page reload` |
 | "No nodes found matching" | Broaden the selector, add `:visible`, check iframes with `bdg dom frames` |
 | "The element at index N is no longer in the page" | Re-run `bdg dom query` |
 | Click "does nothing" / `no visible effect observed` | `bdg dom listeners <selector>`, `bdg dom layout <selector>` |
@@ -233,7 +237,7 @@ Command fails?
 
 ```bash
 # Cookies (cdp results are under .data.result)
-bdg cdp Network.getCookies | jq '.data.result.cookies[]'
+bdg cdp Network.getCookies --json | jq '.data.result.cookies[]'
 
 # Count matches
 bdg dom query "button" --json | jq '.data.count'

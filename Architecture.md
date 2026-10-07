@@ -85,7 +85,9 @@ The data is available through `peek`, `tail`, `network list`, `console`, `detail
 2. The daemon closes Chrome gracefully (so a `--user-data-dir` profile keeps recent cookies and storage), falling back to signals if needed
 3. The daemon removes its session files and exits
 
-The session also ends when `--timeout` is reached, when Chrome crashes or when its page is closed. `bdg status` then reports why (from `last-session.json`).
+`bdg stop` returns once the daemon has exited (up to 3 s).
+
+The session also ends when `--timeout` is reached, when Chrome crashes or when its page is closed. `bdg status` then reports why (from `last-session.json`), and `bdg sessions` lists it as `ended` until it starts again or `bdg cleanup` runs. A crash of only the page's renderer does not end the session: page commands exit 107 until `bdg page reload`.
 
 ## Session Files
 
@@ -109,6 +111,7 @@ If the daemon is killed, its files and possibly its Chrome are left behind:
 
 - `bdg status`, `bdg cleanup` and the next `bdg <url>` remove stale files
 - `bdg sessions` lists crashed and stale named sessions with their cleanup command
+- A start, and `bdg cleanup`, kill every Chrome launched for the session directory once no daemon of it runs, also ones `chrome.pid` no longer records; a daemon that lost its socket is stopped before a new start
 - An orphaned Chrome is closed only if its command line carries the session-directory marker bdg adds at launch, so bdg never kills a Chrome it did not start
 - `bdg cleanup --force` also kills a daemon that is still running but stuck, together with its Chrome
 
