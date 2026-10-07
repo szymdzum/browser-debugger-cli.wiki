@@ -94,6 +94,8 @@ Every command that accepts `--json` (`-j`) prints exactly **one** envelope to st
 - `exitCode` always equals the process exit code
 - Usage errors (unknown option, missing argument) are envelopes too, with exit 81
 - Follow modes (`console -f --json`, `network list -f --json`, `peek -f --json`) print one compact envelope per line (NDJSON), and one error line per failed refresh. They stop with exit 83 when the session ends, 130 on Ctrl-C, 143 on SIGTERM
+- Piped `--json` output is one line per envelope (a terminal gets it indented)
+- Long values (`dom get --raw`, `dom eval`, console text) are cut at 20,000 chars (console: 10,000 in JSON) with `truncatedFrom`; `--full` returns them whole
 - `--json` may come before or after the subcommand (`bdg --json peek` = `bdg peek --json`)
 
 Common paths: `.data.nodes` (`dom query`, `a11y tree`), `.data.requests` (`network list`), `.data.network` / `.data.console` (`peek`), `.data.result` (`dom eval`, `cdp`).
@@ -181,7 +183,7 @@ bdg dom screenshot page.png         # Resized to ~1,600 tokens for vision models
 ```
 
 - Semantic output (`[Role] "Name" (properties)`) instead of HTML
-- Previews show the rendered text only; `dom query` and `dom a11y query` list the first 50 matches (`--limit <n>` for more, 0 = all); `dom query` indexes the first 1000
+- Previews show the rendered text only; `dom query` and `dom a11y query` list the first 50 matches (`--json`: 100, with `count` and `omitted`; `--limit <n>` for more, 0 = all); `dom query` indexes the first 1000
 - `bdg --help --json` is about 7k tokens; ask for one command with `bdg <command> --help --json`
 - The session start prints 4-7 lines; `dom query` ends with one `Next:` line
 - Tracking/ad requests and binary bodies are skipped unless `--all`

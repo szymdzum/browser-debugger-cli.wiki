@@ -233,7 +233,7 @@ bdg details network <requestId>             # Headers, timing, body; WebSocket m
 ### Find Buttons Without a Name
 
 ```bash
-bdg dom a11y tree --json | jq '[.data.nodes[] | select(.role == "button" and ((.name // "") == ""))]'
+bdg dom a11y tree --limit 0 --json | jq '[.data.nodes[] | select(.role == "button" and ((.name // "") == ""))]'
 ```
 
 ### Check Heading Structure

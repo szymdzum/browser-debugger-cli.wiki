@@ -2,7 +2,7 @@
 
 Chrome DevTools Protocol in your terminal. **Designed for AI agents** and developers who want direct browser control without framework overhead.
 
-> Current release: **v0.13.0** ([release notes](https://github.com/szymdzum/browser-debugger-cli/releases/tag/v0.13.0), [changelog](https://github.com/szymdzum/browser-debugger-cli/blob/main/CHANGELOG.md)). See [What's New in 0.13.0](#whats-new-in-0130) below.
+> Current release: **v0.14.0** ([release notes](https://github.com/szymdzum/browser-debugger-cli/releases/tag/v0.14.0), [changelog](https://github.com/szymdzum/browser-debugger-cli/blob/main/CHANGELOG.md)). See [What's New in 0.14.0](#whats-new-in-0140) below.
 
 ## Quick Navigation
 
@@ -15,6 +15,25 @@ Chrome DevTools Protocol in your terminal. **Designed for AI agents** and develo
 | **[Quick Reference](Quick-Reference)** | Fast lookup: commands, filters, exit codes, quick fixes |
 | **[Architecture](Architecture)** | How bdg works: daemon, IPC, session lifecycle |
 | **[Troubleshooting](Troubleshooting)** | Common errors and how to fix them |
+
+## What's New in 0.14.0
+
+0.14.0 is about what bdg costs an agent and how far you can trust it. A deep audit found where output was unbounded, where bdg quietly stopped recording, and where commands disagreed about the same element; all of it is fixed. Full notes: [GitHub release v0.14.0](https://github.com/szymdzum/browser-debugger-cli/releases/tag/v0.14.0).
+
+**Breaking changes:**
+
+- **`dom a11y tree --json`** is a flat, bounded `nodes` list with `depth`, `count`, `omitted` and `skipped` (`data.root` and `childIds` are gone); 50 nodes by default, `--limit` / `--depth`.
+- **`--json` lists default to 100 rows** for `dom query` and `dom a11y query`; `count` / `omitted` say how many matched, `--limit 0` lists all.
+- **Long values are cut**: `dom get --raw`, `dom eval` (20,000 chars), console text in `console` / `peek`. `--full` returns them whole; JSON marks a cut value with `truncatedFrom`.
+- **`--json` is one line when piped** (indented in a terminal).
+
+**Fixes:**
+
+- Network capture keeps the newest requests at its 10,000 cap (it used to drop every new one) and keeps at most 100 MB of response bodies; `network list`, `peek` and `status` say what was dropped.
+- `:has-text`, `:text-is` and `dom wait --text` read shadow DOM like `dom query` shows it; `dom layout` sees clipping through a `<slot>`; `dom click` says when an element is collapsed.
+- `dom inspect` no longer waits 1 s for hints on every call on CSS-heavy pages.
+- A slow Chrome start is no longer reported as "Port N is already in use".
+- `bdg --help --json --full` documents `--headless` and `--all`; the agent skill matches the CLI.
 
 ## What's New in 0.13.0
 

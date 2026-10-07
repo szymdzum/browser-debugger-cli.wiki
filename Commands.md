@@ -211,7 +211,7 @@ bdg dom query ".error" --json       # { selector, count, nodes: [{ index, nodeId
 
 - Previews are the rendered text (hidden parts, close buttons and `aria-hidden` icons left out)
 - Matches outside the viewport or hidden are marked `(below fold)`, `(hidden)`, ...; `--json` has `inViewport` for the first 100
-- The first 1000 matches are described and indexed; human output lists 50 of them (`--json`: 1000) with the total count. `--limit <n>` lists that many (0 = all). An index past the indexed matches says so and how to index more. JSON: `count` (all matches), `nodes`, `omitted`, `indexed`
+- The first 1000 matches are described and indexed; human output lists 50 of them (`--json`: 100) with the total count. `--limit <n>` lists that many (0 = all). An index past the indexed matches says so and how to index more. JSON: `count` (all matches), `nodes`, `omitted`, `indexed`
 - Ends with one `Next:` line: `bdg dom get 0 (text), bdg dom get 0 --raw (HTML), bdg dom layout 0 (position)`
 - No match: exit 83; for a single id or class the error suggests up to 3 similar ones (`Did you mean #remove-sauce-labs-backpack? (similar id on the page)`)
 
@@ -495,7 +495,7 @@ bdg dom screenshot frames/ --follow --interval 500 --limit 10   # Frame sequence
 ### Accessibility
 
 ```bash
-bdg dom a11y tree                               # Indented tree (first 50 nodes; --json for all)
+bdg dom a11y tree                               # Indented tree (first 50 nodes; --limit 0 for all, --depth <n>)
 bdg dom a11y query role=button                  # Numbered results, usable as indices
 bdg dom a11y query 'role=button name=Sign in'   # Fields separated by spaces or commas; * wildcard
 bdg dom a11y query 'name=E-mail address:'       # A name runs to the next field (spaces, colons)
