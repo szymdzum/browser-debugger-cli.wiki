@@ -536,9 +536,10 @@ bdg network har                                 # ~/.bdg/capture-YYYY-MM-DD-HHMM
 bdg network har capture.har                     # Custom path
 bdg network har - | jq '.log.entries | length'  # To stdout
 bdg network har errors.har --filter "status-code:>=400"
+bdg network har full.har --include-sensitive   # Keep credentials (default: sanitized)
 ```
 
-HAR 1.2 (opens in Chrome DevTools). Includes WebSocket messages. Export before `bdg stop`: data is discarded with the session.
+HAR 1.2 (opens in Chrome DevTools). Includes WebSocket messages. Sanitized by default, as Chrome DevTools does: credential headers, cookie values, sensitive request-body fields and URL tokens (`?code=`, `?access_token=`) become `[redacted]`, and names stay; matching is name-based. Response bodies and WebSocket messages are not sanitized. Files are written with mode 0600. Export before `bdg stop`: data is discarded with the session.
 
 ### Headers and Cookies
 

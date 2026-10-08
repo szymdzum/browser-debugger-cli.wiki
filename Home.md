@@ -2,7 +2,7 @@
 
 Chrome DevTools Protocol in your terminal. **Designed for AI agents** and developers who want direct browser control without framework overhead.
 
-> Current release: **v0.14.0** ([release notes](https://github.com/szymdzum/browser-debugger-cli/releases/tag/v0.14.0), [changelog](https://github.com/szymdzum/browser-debugger-cli/blob/main/CHANGELOG.md)). See [What's New in 0.14.0](#whats-new-in-0140) below.
+> Current release: **v0.15.0** ([release notes](https://github.com/szymdzum/browser-debugger-cli/releases/tag/v0.15.0), [changelog](https://github.com/szymdzum/browser-debugger-cli/blob/main/CHANGELOG.md)). See [What's New in 0.15.0](#whats-new-in-0150) below.
 
 ## Quick Navigation
 
@@ -15,6 +15,25 @@ Chrome DevTools Protocol in your terminal. **Designed for AI agents** and develo
 | **[Quick Reference](Quick-Reference)** | Fast lookup: commands, filters, exit codes, quick fixes |
 | **[Architecture](Architecture)** | How bdg works: daemon, IPC, session lifecycle |
 | **[Troubleshooting](Troubleshooting)** | Common errors and how to fix them |
+
+## What's New in 0.15.0
+
+0.15.0 hardens what 0.14.0 started, with fixes from a dependency audit, each reproduced in a real browser before it was fixed. Full notes: [GitHub release v0.15.0](https://github.com/szymdzum/browser-debugger-cli/releases/tag/v0.15.0).
+
+**Breaking change:**
+
+- **`network har` writes a sanitized HAR by default.** Credential headers and cookie values become `[redacted]` (names stay), and so do sensitive fields in request bodies and sensitive URL parameters (`?code=`, `?access_token=`). `--include-sensitive` writes the full HAR. HAR files are 0600.
+
+**Security:**
+
+- Session directories are created 0700 and checked before use. A symlink, another user's directory, or one others can write to is refused with exit 103. Existing `~/.bdg` directories are accepted and tightened. A symlinked `daemon.log` is refused.
+
+**Fixes:**
+
+- Every new profile used to download about 45 MB of Chrome ML models, because bdg's `--disable-features` replaced chrome-launcher's. There is now one merged flag. `HEADLESS=1` no longer forces headless.
+- Headless sessions keep their client hints (`navigator.userAgentData.brands`) and look like a regular Chrome.
+- `dom eval --json` bounds arrays (100 elements, `count`/`omitted`) and large objects. `--full` returns every entry.
+- "Did you mean: form or frames?"; the "No Chrome found" error suggests `CHROME_PATH`.
 
 ## What's New in 0.14.0
 

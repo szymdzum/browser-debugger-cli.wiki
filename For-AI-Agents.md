@@ -95,7 +95,7 @@ Every command that accepts `--json` (`-j`) prints exactly **one** envelope to st
 - Usage errors (unknown option, missing argument) are envelopes too, with exit 81
 - Follow modes (`console -f --json`, `network list -f --json`, `peek -f --json`) print one compact envelope per line (NDJSON), and one error line per failed refresh. They stop with exit 83 when the session ends, 130 on Ctrl-C, 143 on SIGTERM
 - Piped `--json` output is one line per envelope (a terminal gets it indented)
-- Long values (`dom get --raw`, `dom eval`, console text) are cut at 20,000 chars (console: 10,000 in JSON) with `truncatedFrom`; `--full` returns them whole
+- Long values (`dom get --raw`, `dom eval`, console text) are cut at 20,000 chars (console: 10,000 in JSON) with `truncatedFrom`; `dom eval --json` lists 100 array elements (`count`/`omitted`) and turns a larger result into a JSON-text prefix (a string `result` with `truncatedFrom`); `--full` returns them whole
 - `--json` may come before or after the subcommand (`bdg --json peek` = `bdg peek --json`)
 
 Common paths: `.data.nodes` (`dom query`, `a11y tree`), `.data.requests` (`network list`), `.data.network` / `.data.console` (`peek`), `.data.result` (`dom eval`, `cdp`).
@@ -196,7 +196,7 @@ bdg dom screenshot page.png         # Resized to ~1,600 tokens for vision models
 4. **Query once, act by index**: `bdg dom query "input"` then `bdg dom fill 0 "value"`; the output names which list the index came from; on exit 87 re-query
 5. **Wait for results, don't sleep**: `bdg dom wait "#result" --visible`
 6. **Check status before starting**: `bdg status --json | jq .data.active` (add `--session <name>` for a named session)
-7. **Export before stopping**: `bdg network har capture.har && bdg stop`
+7. **Export before stopping**: `bdg network har capture.har && bdg stop` (sanitized by default; `--include-sensitive` keeps credentials)
 8. **Compose with Unix tools**: `bdg network list --preset errors --json | jq '.data.requests[].url'`
 
 ## Claude Skill
