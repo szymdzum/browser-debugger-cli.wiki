@@ -41,6 +41,8 @@ More: bdg --help (bdg --help --json for agents)
 
 Only one session runs per session name. A second `bdg <url>` exits 84 and reports the running session. An unreachable URL exits 80. Invalid `--viewport` / `--color-scheme` values exit 81.
 
+Ctrl-C at any moment of the start cancels it: bdg waits (up to 3 s) until the daemon and its Chrome are gone, then exits 130 (143 for SIGTERM), so the next `bdg status` or `bdg <url>` sees no session; a second Ctrl-C exits at once. `bdg stop` during a slow Chrome start ends it at once. A Chrome that runs but does not open its debugging port within 25 s is reported as such (`Chrome started (pid N) but did not open its debugging port …`, exit 100), not as a port conflict.
+
 A page that has not finished loading within the start's wait still starts the session (exit 0) with a warning, and JSON adds `data.loading: { readyState, pending, pendingCount }`:
 
 ```text
@@ -54,7 +56,7 @@ A page that has not finished loading within the start's wait still starts the se
 bdg https://app.example.com --chrome-ws-url 9222
 ```
 
-bdg looks up the WebSocket URL itself. That Chrome keeps running after `bdg stop`. `--port`, `-u` and `--[no-]headless` cannot be combined with it (exit 81); a Chrome or tab another bdg session uses is refused (exit 90).
+bdg looks up the WebSocket URL itself. That Chrome keeps running after `bdg stop`. `--port`, `-u` and `--[no-]headless` cannot be combined with it (exit 81); a Chrome or tab another bdg session uses is refused (exit 90). Downloads are the exception (see [Downloads](#downloads)): that Chrome saves them in its own download folder (usually `~/Downloads`), and only downloads of the session's page are reported (not those of tabs or popups it opens).
 
 ### Check Status
 
@@ -73,6 +75,8 @@ Session active: https://example.com/ — Example Domain
 Viewport:         1920×993
 Color scheme:     prefers-color-scheme: dark (from the system setting)
 ```
+
+When the session has downloaded files, `bdg status` and `bdg peek` list them (`Downloads: 2 (last: report.txt → …, completed)`; JSON `activity.downloads` / `data.downloads`).
 
 Without a session: `{ "active": false }`, plus `lastSession` (`reason`, `endedAt`) when the last session ended on its own (Chrome crashed, page closed, `--timeout` reached). Exit code 0 either way.
 
@@ -96,7 +100,7 @@ bdg cleanup --force                 # Kill a stuck session (daemon + its Chrome)
 bdg cleanup --remove-output         # Also remove a legacy session.json
 ```
 
-`--aggressive` is an alias for `--force`. Neither touches Chrome processes bdg did not launch.
+`--aggressive` is an alias for `--force`. Neither touches Chrome processes bdg did not launch. Downloaded files are kept (`Downloads kept: N files in <dir>`, JSON `downloadsKept`); `--purge` deletes a named session's directory, downloads included.
 
 ### Install the Agent Skill
 
@@ -398,12 +402,29 @@ Requests during the action (9):
 | `Page:` | `navigated to <url> (<status>)` or `URL changed to <url> (same document)` | `navigation: { url, sameDocument, status }` |
 | `New text:` | Messages that appeared (alerts, `aria-live`, flash/error/toast elements), up to 3: `"Your password is invalid!" (div#flash.flash.error)` | `messages: [{ text, element }]` |
 | `Requests during the action (N):` | Documents, XHR/fetch, WebSockets first; static assets summed up | `triggeredRequests` |
+| `Download:` | A download that began during the action: `Download: report.txt → /Users/me/.bdg/downloads/report.txt (completed, 15 B)` | `downloads: [{ url, suggestedFilename, path, state, bytes }]` |
 
 `Page:` and `New text:` are left out when nothing changed. Warnings replace the `✓`:
 
 - **No visible effect**: a `click` or `submit` with no DOM change, request or navigation (checked again after 300 ms) prints `⚠ Element Clicked (no visible effect observed: no DOM change, requests or navigation within 300 ms)` (`effect: "none"`, still exit 0)
 - **Value mismatch**: `dom fill` reads the value back; if the page rejected or moved it, it warns `The field's value is "" after filling (expected "Lovelace"); the page may have rejected or moved the input`, adding `the value appeared in input#first-name instead` when another field got it (`valueMismatch: { expected, actual, movedTo? }`, still exit 0)
 - **Other warnings** (covered element clicked with DOM events, click not received) start the output with `⚠ Element Clicked (with warnings)`
+
+#### Page Still Changing
+
+`click` and `pressKey` say when the page was still changing as they returned: the status line ends `(page still changing)`, a note says what was pending and suggests `bdg dom wait <selector>`, and JSON has `settled: false` with `pending` (exit code stays 0):
+
+- `requests`: document, fetch/XHR and script requests the action started that are still running
+- `navigation`: a new page was still loading
+- `loading`: a loading indicator appeared and is still shown (`aria-busy="true"`, `role="progressbar"`, a `loading`/`loader`/`spinner` class or id)
+- `domChanging`: DOM changes came in bursts, and a second look 250 ms later saw at least one more, with no quiet gap over 150 ms. Time the page's main thread could not run (a long task, or timers a starved renderer runs late) is not quiet time: a timer in bdg's own world, invisible to the page, measures it. A single burst more than 150 ms old also gets the second look when the page stalled for most of the time since. Changes more than about 150 ms apart while the page could run look settled
+- `busy`: the page did not answer within 250 ms and ran a long task (over 50 ms), or still did not answer a check 250 ms later, as with a long script right after the action. A page that answers late without a long task (a starved renderer on a loaded machine) is waited for instead. A page running an endless script is reported busy about 500 ms after the action
+
+This adds nothing to an action's time unless the DOM looked busy (250 ms plus one read). A result that a timer renders later with nothing before it is not detected: wait for it with `bdg dom wait`.
+
+#### Downloads
+
+In a Chrome bdg launched (headless or not), downloads are saved into `downloads/` of the session directory (`~/.bdg/downloads/`, created 0700), never your `~/Downloads`, under the suggested name (` (1)`, ` (2)`… when taken). Downloads of tabs the page opens (`target="_blank"`, `window.open()`) count too. A download still running when the action returns is `inProgress` and appears at its `path` once complete; ones that begin later are listed by `bdg status` and `bdg peek`. If the directory cannot be created, downloads are refused (`canceled` with a `reason`) rather than saved to `~/Downloads`. `--chrome-ws-url` is the exception (see [Attach to a Running Chrome](#attach-to-a-running-chrome)).
 
 ### Forms
 
@@ -490,7 +511,9 @@ bdg dom screenshot hq.jpg --quality 100
 bdg dom screenshot frames/ --follow --interval 500 --limit 10   # Frame sequence into a directory
 ```
 
-`--json` reports `path`, `width`, `height`, `finalTokens`, `resized`, ...
+`--json` reports `path`, `width`, `height`, `finalTokens`, `resized`, `captureMode` (`"full_page"`, `"viewport"` or `"element"`), ...
+
+A capture may change the page's emulation (pixel ratio 1 on a high-DPI or `--mobile` page, the viewport for an element beyond it) and always puts it back, also when it fails or is interrupted; other page commands (`dom`, `page`, `cdp`) wait until it is back. Ctrl-C on a single capture exits 130 at once (143 for SIGTERM), with the error envelope under `--json`.
 
 ### Accessibility
 
@@ -539,7 +562,7 @@ bdg network har errors.har --filter "status-code:>=400"
 bdg network har full.har --include-sensitive   # Keep credentials (default: sanitized)
 ```
 
-HAR 1.2 (opens in Chrome DevTools). Includes WebSocket messages. Sanitized by default, as Chrome DevTools does: credential headers, cookie values, sensitive request-body fields and URL tokens (`?code=`, `?access_token=`) become `[redacted]`, and names stay; matching is name-based. Response bodies and WebSocket messages are not sanitized. Files are written with mode 0600. Export before `bdg stop`: data is discarded with the session.
+HAR 1.2 (opens in Chrome DevTools). Includes WebSocket messages. Sanitized by default, as Chrome DevTools does: credential headers, cookie values, URL tokens (`?code=`, `?access_token=`) and credential fields of request bodies, response bodies (`{"access_token":"[redacted]","expires_in":3600}`) and WebSocket messages become `[redacted]`, and names stay. Bodies are read as JSON, forms, socket.io/SockJS packets, server-sent events, NDJSON and UTF-8 base64; a whole JWT is redacted under any name. Matching is name-based (`password`, `token`, `secret`, `passphrase`, `csrf`, `auth_code`, `code_verifier`, camelCase `userPin`, ...). Only credential values are replaced, so every other byte stays (64-bit numbers too). Non-JSON syntax (JSONP, single quotes, STOMP `passcode:` lines) is kept as captured; `log.comment` says what was sanitized. Bodies bdg did not capture carry the reason as `content.comment` / `postData.comment`. Files are written with mode 0600. Export before `bdg stop`: data is discarded with the session.
 
 ### Headers and Cookies
 
@@ -588,6 +611,8 @@ bdg details network <requestId>     # Headers, timing, body (WebSocket messages 
 bdg details console <index>         # Message with arguments and stack
 ```
 
+A body bdg did not capture comes with the reason (`bodyNotCaptured` / `requestBodyNotCaptured` in JSON, `(not captured: …)` in text): a binary or too large body, a body evicted at the 100 MB budget (request and response bodies share it), or one Chrome no longer had (`Chrome no longer had the body (its network buffer evicted it, or the request was cancelled)`).
+
 **Follow modes** (`peek --follow`, `console --follow`, `network list --follow`):
 
 - stop with exit 83 when the session they follow ends (`The session ended; stopped following`);
@@ -606,12 +631,17 @@ bdg cdp Network --list              # Methods in a domain
 bdg cdp --search cookie             # Search all domains
 bdg cdp Network --search cookie     # Search one domain
 bdg cdp Network.getCookies --describe
-bdg cdp Network.getCookies          # Execute (method names are case-insensitive)
+bdg cdp Network.getCookies          # Execute (bundled method names are case-insensitive)
+bdg cdp Network.CookieSameSite --describe   # A protocol type: enum values or object properties
 bdg cdp Runtime.evaluate --params '{"expression":"document.title","returnByValue":true}'
 bdg cdp Network.getCookies --json | jq '.data.result.cookies[] | select(.httpOnly)'
 ```
 
-Without `--json`, `bdg cdp` prints text: lists and search results one line each, `--describe` with parameters, return values and an example, a method's result as indented JSON (`<Method>: done (no result data)` when empty), errors on stderr. Scripts that parse its output need `--json`, which gives `{ data: { method, result } }`. A method whose result reports a page exception (`Runtime.evaluate` of a throwing script) exits 91. A few methods that would break the session are blocked and point to the bdg command to use instead (`Page.close`, `Browser.close` → `bdg stop`; `Page.captureScreenshot` → `bdg dom screenshot`).
+Without `--json`, `bdg cdp` prints text: lists and search results one line each, `--describe` with parameters, return values and an example, a method's result as indented JSON (`<Method>: done (no result data)` when empty), errors on stderr. Scripts that parse its output need `--json`, which gives `{ data: { method, result } }`. A method whose result reports a page exception (`Runtime.evaluate` of a throwing script) exits 91.
+
+`--describe` shows enum values inline (`sameSite?: CookieSameSite (Strict|Lax|None)`), tags experimental parameters, and for a redirected method the one that implements it (`DOM.highlightNode` → `Implemented by Overlay.highlightNode (redirect)`, with its parameters). Its example uses values that work as typed (`width` 1280, `url` `https://example.com`, other numbers 1, never 0).
+
+**Methods outside the bundled protocol:** bdg's schema follows Chromium's tip of tree, so it can lack methods your Chrome has. A well-formed `Domain.method` it lacks is sent to Chrome as typed (method names are then case-sensitive), with a warning (`Warning: … is not in the bundled protocol (…); sending it to Chrome as is` on stderr, top-level `warning` in the JSON envelope). A name 1–2 edits from a bundled method or domain is taken for a typo and exits 81 with `Did you mean:`; `--send-anyway` sends it as typed. When Chrome has no such method it exits 83 and says why: an unknown domain (`Unknown CDP domain Foo …`, with `bdg cdp --list`), a name typed in one case, or a protocol redirect to a method that doesn't exist (`Page.deleteCookie` → use `Network.deleteCookies`). A few methods that would break the session are blocked and point to the bdg command to use instead (`Page.close`, `Browser.close` → `bdg stop`; `Page.captureScreenshot` → `bdg dom screenshot`).
 
 ---
 

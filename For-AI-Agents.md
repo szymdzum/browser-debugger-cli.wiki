@@ -22,7 +22,7 @@ bdg dom audit                                                   # Page-wide: con
 
 1. **`dom layout` instead of screenshots**: it answers "where is it, can a user see it, what covers it, how far to scroll" as text. Take a screenshot only for truly visual questions. **`dom inspect`** answers "what does it look like and why": styles, contrast, hints at CSS that has no effect, and `--why <property>` for the rule that wins
 2. **`dom wait` instead of `sleep`**: `--visible`, `--text`, `--gone`, `--load`; a timeout (102) says what the page showed last
-3. **Read the action's effect instead of a follow-up `eval`**: `Page: navigated to …`, `New text: "…"`, the request list, `⚠ … (no visible effect observed …)` and the `valueMismatch` / `movedTo` warning of `dom fill` tell you whether it worked (see [Action Results](Commands#action-results))
+3. **Read the action's effect instead of a follow-up `eval`**: `Page: navigated to …`, `New text: "…"`, the request list, `⚠ … (no visible effect observed …)` and the `valueMismatch` / `movedTo` warning of `dom fill` tell you whether it worked; `(page still changing)` (JSON `settled: false`, `pending`) means wait with `dom wait`, and `Download:` lines name the file in `<session dir>/downloads/` (see [Action Results](Commands#action-results))
 4. **`dom form` indices**: fill and click by the numbers it prints; it lists forms in an open dialog first and says `READY to submit` or what is still empty
 5. **a11y queries for consent and modal dialogs**: `bdg dom a11y query 'role=button name=Accept all'`; while one is open, `dom layout` says `page scrolling is locked … likely by dialog …`
 6. **One session per agent**: `--session <name>` (or `BDG_SESSION`), list them with `bdg sessions`
@@ -53,6 +53,8 @@ bdg cdp Network --search cookie             # One domain
 ```
 
 Typos get suggestions: `bdg cdp Netwrk --list` suggests `Network`, `bdg statsu` suggests `bdg status`, `bdg query x` suggests `bdg dom query`.
+
+The CDP schema is bundled, but it is not a whitelist: a `Domain.method` it lacks is sent to Chrome as typed, with a top-level `warning` in the envelope. A near-miss of a bundled name exits 81 with `Did you mean:` (`--send-anyway` sends it as typed). `--describe` follows protocol redirects and shows enum values.
 
 ### Discovery → Learn → Execute
 
@@ -129,8 +131,8 @@ Common paths: `.data.nodes` (`dom query`, `a11y tree`), `.data.requests` (`netwo
 | 106 | SESSION_START_FAILURE | Session failed to start |
 | 107 | PAGE_CRASHED | The page's renderer crashed: `bdg page reload` brings it back |
 | 110 | SOFTWARE_ERROR | Generic software error |
-| **130** | INTERRUPTED | Ctrl-C (a start in progress is cancelled; also ends follow modes) |
-| **143** | TERMINATED | SIGTERM (a start in progress is cancelled; also ends follow modes) |
+| **130** | INTERRUPTED | Ctrl-C (a start in progress is cancelled and no session is left; a screenshot's emulation is restored; also ends follow modes) |
+| **143** | TERMINATED | SIGTERM (same as Ctrl-C) |
 
 ### Agent Decision Logic
 
@@ -196,7 +198,7 @@ bdg dom screenshot page.png         # Resized to ~1,600 tokens for vision models
 4. **Query once, act by index**: `bdg dom query "input"` then `bdg dom fill 0 "value"`; the output names which list the index came from; on exit 87 re-query
 5. **Wait for results, don't sleep**: `bdg dom wait "#result" --visible`
 6. **Check status before starting**: `bdg status --json | jq .data.active` (add `--session <name>` for a named session)
-7. **Export before stopping**: `bdg network har capture.har && bdg stop` (sanitized by default; `--include-sensitive` keeps credentials)
+7. **Export before stopping**: `bdg network har capture.har && bdg stop` (sanitized by default, response bodies and WebSocket messages included; `--include-sensitive` keeps credentials)
 8. **Compose with Unix tools**: `bdg network list --preset errors --json | jq '.data.requests[].url'`
 
 ## Claude Skill

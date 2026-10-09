@@ -2,7 +2,7 @@
 
 Chrome DevTools Protocol in your terminal. **Designed for AI agents** and developers who want direct browser control without framework overhead.
 
-> Current release: **v0.15.0** ([release notes](https://github.com/szymdzum/browser-debugger-cli/releases/tag/v0.15.0), [changelog](https://github.com/szymdzum/browser-debugger-cli/blob/main/CHANGELOG.md)). See [What's New in 0.15.0](#whats-new-in-0150) below.
+> Current release: **v0.16.0** ([release notes](https://github.com/szymdzum/browser-debugger-cli/releases/tag/v0.16.0), [changelog](https://github.com/szymdzum/browser-debugger-cli/blob/main/CHANGELOG.md)). See [What's New in 0.16.0](#whats-new-in-0160) below.
 
 ## Quick Navigation
 
@@ -15,6 +15,28 @@ Chrome DevTools Protocol in your terminal. **Designed for AI agents** and develo
 | **[Quick Reference](Quick-Reference)** | Fast lookup: commands, filters, exit codes, quick fixes |
 | **[Architecture](Architecture)** | How bdg works: daemon, IPC, session lifecycle |
 | **[Troubleshooting](Troubleshooting)** | Common errors and how to fix them |
+
+## What's New in 0.16.0
+
+0.16.0 is about trust in what bdg reports: a busy, slow or starved page is reported as it is, Ctrl-C always leaves a clean session, downloads stay out of your `~/Downloads`, and the default HAR no longer leaks tokens from responses. Every change was reproduced before it was fixed. Full notes: [GitHub release v0.16.0](https://github.com/szymdzum/browser-debugger-cli/releases/tag/v0.16.0).
+
+**Behaviour changes:**
+
+- **A page whose JavaScript is blocked or starved is no longer reported settled.** After `dom click` / `pressKey`, time the page's main thread could not run (a long task, or timers a starved renderer runs late) no longer counts as a quiet gap, so such a page is `pending.domChanging`. Clicks on idle pages are as fast as before.
+- **Downloads go to the session directory** (`<session dir>/downloads/`, created 0700) instead of `~/Downloads`, also from `target=_blank` links and `window.open()`. Actions report them (`Download: report.txt → … (completed, 15 B)`, JSON `downloads`), and so do `status` and `peek`. With `--chrome-ws-url` the browser is yours, so downloads go to that Chrome's own folder.
+
+**Security:**
+
+- **The default HAR redacts response bodies and WebSocket messages** too (JSON, forms, socket.io/SockJS packets, SSE, NDJSON, base64), and a JWT under any name. Only credential values are replaced, so every other byte stays (64-bit numbers included).
+- More credential names are redacted and masked: `passphrase`, `csrf`, `auth_code`, `code_verifier`, camelCase names like `userPin`, and more.
+
+**Fixes:**
+
+- **Ctrl-C** on `bdg <url>` leaves no session behind and no Chrome, and exits 130 (143 for SIGTERM) once the session is gone; `bdg stop` during a slow start ends it at once. Ctrl-C on `dom screenshot` restores the session's viewport, pixel ratio and touch emulation before the next page command runs, and prints the error envelope with `--json`.
+- **`bdg cdp`** sends methods missing from the bundled protocol to Chrome, with a warning. Typos still exit 81 (`--send-anyway` overrides). `--describe` shows redirects, enums and types, with example values that work as typed. Errors say why a method is missing.
+- A static page on a loaded machine is no longer reported `busy`: a starved renderer is told apart from a long task. Pages changing every 100–150 ms are reported changing.
+- Request bodies count toward the 100 MB body budget (`requestBodyNotCaptured` when evicted); a response body Chrome refused to return says why (`bodyNotCaptured`).
+- Element screenshots have `captureMode: "element"` in JSON. A slow Chrome start is no longer reported as a port conflict, and a failed screenshot reports the real error.
 
 ## What's New in 0.15.0
 

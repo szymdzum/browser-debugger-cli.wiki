@@ -31,7 +31,8 @@ bdg <command> --help --json  # One command in full
 bdg cdp --list               # All CDP domains
 bdg cdp Network --list       # Methods in a domain
 bdg cdp --search <keyword>   # Search by keyword
-bdg cdp <Method> --describe  # Method details
+bdg cdp <Method> --describe  # Method details (redirects, enums, example)
+bdg cdp <Method> --send-anyway   # Send a near-miss of a bundled name as typed
 ```
 
 ### Navigation
@@ -69,7 +70,7 @@ bdg dom submit "#login" --wait-navigation # Submit a form
 bdg dom scroll --bottom                   # Scroll (selector, --down N, --top)
 ```
 
-Results include `Page:` (navigation), `New text:` (messages that appeared), the requests started, and warnings such as `no visible effect observed` or a value mismatch after `fill`.
+Results include `Page:` (navigation), `New text:` (messages that appeared), the requests started, `Download:` (files saved to `<session dir>/downloads/`), and warnings such as `no visible effect observed`, `(page still changing)` after `click`/`pressKey`, or a value mismatch after `fill`.
 
 ### Waiting
 ```bash
@@ -196,7 +197,7 @@ bdg <command> --json | jq '.data'
 | 106 | SESSION_START_FAILURE | Chrome launch or CDP connection failed |
 | 107 | PAGE_CRASHED | `bdg page reload` |
 | 110 | SOFTWARE_ERROR | Check `~/.bdg/daemon.log`, report |
-| **130** | INTERRUPTED | Ctrl-C (also ends follow modes) |
+| **130** | INTERRUPTED | Ctrl-C (cancels a start or a screenshot cleanly; also ends follow modes) |
 | **143** | TERMINATED | SIGTERM (also ends follow modes) |
 
 ## Troubleshooting Flowchart

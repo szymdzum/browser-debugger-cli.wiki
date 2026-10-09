@@ -57,7 +57,7 @@ CLI Command → Unix Socket → Daemon (= the session: Chrome + CDP connection)
 
 A named session without `--port` picks the first free port from 9223 that no other running session claims; port claims are shared by all sessions of the user, and bdg checks that the browser on the port is the Chrome it launched.
 
-A URL that cannot be loaded fails with exit 80 and leaves no session behind. Ctrl-C or SIGTERM during the start cancels it (exit 130 / 143) and closes Chrome.
+A URL that cannot be loaded fails with exit 80 and leaves no session behind. Ctrl-C or SIGTERM at any moment of the start cancels it: the CLI waits (up to 3 s) until the daemon and its Chrome are gone, then exits 130 / 143, so the next command sees no session. `bdg stop` during a slow Chrome start ends it at once.
 
 ### 2. Running Commands (`bdg dom query "button"`)
 
@@ -104,6 +104,7 @@ All in `~/.bdg/` (override with `BDG_SESSION_DIR`; each directory holds at most 
 | `query-cache.json` | Element indices from `dom query` / `dom form` / `a11y query` |
 | `port.txt` | CDP port reused by the next session while it is free |
 | `chrome-profile/` | Chrome user data directory (default profile) |
+| `downloads/` | Files a launched Chrome downloaded (0700; kept after `stop` and `cleanup`, deleted by `--purge`) |
 
 ## Crash Recovery
 

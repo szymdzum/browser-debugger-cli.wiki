@@ -122,7 +122,18 @@ bdg dom wait "#dashboard" --visible           # ✓ div#dashboard visible after 
 bdg dom wait ".spinner" --gone                # Or wait for a spinner to go away
 ```
 
-A timeout (default 10 s, `--timeout <ms>`) exits 102 with what the page showed last.
+A timeout (default 10 s, `--timeout <ms>`) exits 102 with what the page showed last. When a click returns `(page still changing)` (JSON `settled: false`, with `pending` saying what: `requests`, `navigation`, `loading`, `domChanging` or `busy`), wait for the result the same way.
+
+### Download a File
+
+```bash
+bdg dom click 'a:has-text("Export CSV")'
+# Download: report.csv → /Users/me/.bdg/downloads/report.csv (completed, 15 B)
+bdg dom click 'a:has-text("Export CSV")' --json | jq -r '.data.downloads[].path'
+bdg status --json | jq '.data.activity.downloads'   # Every download of the session, also later ones
+```
+
+A Chrome bdg launched saves downloads into `downloads/` of the session directory, never your `~/Downloads`; a taken name gets ` (1)`, ` (2)`…. A download still running as the click returns is `inProgress` and appears at its `path` once complete. With `--chrome-ws-url` downloads go to that Chrome's own folder.
 
 ## Debugging
 
@@ -196,7 +207,7 @@ bdg network har - | jq -r '.log.entries | sort_by(-.time) | .[:5][] | "\(.time |
 bdg network har failures.har --filter "status-code:>=400"
 ```
 
-Export before `bdg stop`; the data is discarded with the session.
+Export before `bdg stop`; the data is discarded with the session. The export is sanitized by default: credentials in headers, cookies, URLs, request and response bodies and WebSocket messages become `[redacted]` (`--include-sensitive` keeps them).
 
 ### Find Failed and Slow Requests
 

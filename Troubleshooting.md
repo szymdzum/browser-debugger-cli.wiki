@@ -251,7 +251,7 @@ bdg <url> --all          # Record tracking domains and all bodies
 
 ### Missing Response Bodies
 
-Images, fonts, media and stylesheets get a placeholder, as do bodies over 5 MB. `bdg details network <id>` reports why a body was not captured.
+Images, fonts, media and stylesheets get a placeholder, as do bodies over 5 MB. `bdg details network <id>` reports why a body was not captured (`bodyNotCaptured`, `requestBodyNotCaptured` for a request body): skipped by default, too large, evicted at the 100 MB budget that request and response bodies share, or `Chrome no longer had the body (its network buffer evicted it, or the request was cancelled)`. A HAR has the reason as `content.comment` / `postData.comment`.
 
 ```bash
 bdg <url> --all --max-body-size 20
