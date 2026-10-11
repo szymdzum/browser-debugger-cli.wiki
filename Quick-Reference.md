@@ -38,6 +38,8 @@ bdg cdp <Method> --send-anyway   # Send a near-miss of a bundled name as typed
 ### Navigation
 ```bash
 bdg page info                # URL and title
+bdg page tabs                # Tabs; bdg page switch <n> | bdg page close [target]
+bdg state save f.json        # Save cookies + storage; bdg <url> --state f.json restores
 bdg page navigate <url>      # Load and wait (--no-wait to return at once)
 bdg page reload
 bdg page back                # / forward
@@ -113,7 +115,7 @@ bdg peek --follow            # Live view (bdg tail is deprecated)
 bdg console                  # Errors/warnings, current page
 bdg console --follow         # Stream console
 bdg network list --follow    # Stream requests
-bdg details network <id>     # Full request/response
+bdg details network <id>     # Full request/response (credentials masked; --include-sensitive, --body, --no-body, --body-max)
 bdg details console <index>  # Full message with stack
 ```
 
@@ -122,6 +124,7 @@ bdg details console <index>  # Full message with stack
 bdg network list                                  # Last 100 requests
 bdg network list --preset errors                  # Preset
 bdg network list --filter "domain:api.* method:POST"
+bdg network list --sort size --last 5 --page current   # Heaviest of this page
 bdg network har out.har                           # Export HAR
 bdg network har - | jq '.log.entries | length'    # HAR to stdout
 bdg network headers --header content-security-policy

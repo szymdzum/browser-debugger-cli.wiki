@@ -2,7 +2,7 @@
 
 Chrome DevTools Protocol in your terminal. **Designed for AI agents** and developers who want direct browser control without framework overhead.
 
-> Current release: **v0.16.0** ([release notes](https://github.com/szymdzum/browser-debugger-cli/releases/tag/v0.16.0), [changelog](https://github.com/szymdzum/browser-debugger-cli/blob/main/CHANGELOG.md)). See [What's New in 0.16.0](#whats-new-in-0160) below.
+> Current release: **v0.17.0** ([release notes](https://github.com/szymdzum/browser-debugger-cli/releases/tag/v0.17.0), [changelog](https://github.com/szymdzum/browser-debugger-cli/blob/main/CHANGELOG.md)). See [What's New in 0.17.0](#whats-new-in-0170) below.
 
 ## Quick Navigation
 
@@ -15,6 +15,19 @@ Chrome DevTools Protocol in your terminal. **Designed for AI agents** and develo
 | **[Quick Reference](Quick-Reference)** | Fast lookup: commands, filters, exit codes, quick fixes |
 | **[Architecture](Architecture)** | How bdg works: daemon, IPC, session lifecycle |
 | **[Troubleshooting](Troubleshooting)** | Common errors and how to fix them |
+
+## What's New in 0.17.0
+
+0.17.0 gives agents tabs, saved logins and event capture, and masks credentials by default. Full notes: [GitHub release v0.17.0](https://github.com/szymdzum/browser-debugger-cli/releases/tag/v0.17.0).
+
+- **Tabs and popups**: `bdg page tabs|switch|close`; actions list the tabs and popups they opened.
+- **Auth state**: `bdg state save|load` and `bdg <url> --state <file>` keep cookies and storage across sessions.
+- **`bdg cdp --collect/--until/--out/--listen/--events`** read CDP events (tracing, heap snapshots, `Fetch.requestPaused`).
+- **Dialogs**: `--dialog accept|dismiss` and `--prompt-text` on DOM actions; `--dialog` and `--state` at start.
+- **`network list --page/--sort`**, **`details network --body/--no-body/--body-max`** (JSON body cut at 20000 characters).
+- **Masked by default**: `details network`, `network headers` and `network document` show credentials as `••••`; page URLs lose `user:pass@` and show tokens as `••••` (`--include-sensitive` on `status`, `sessions`, `page info`, `page tabs`, `network list`, `peek`); HTML bodies in HAR and details mask secret form values.
+- **Actions**: `Submit blocked` in click/key results, console errors an action caused, `dom fill` types like a user, secret fields recognised by label.
+- **`bdg cleanup`** removes atomic-write leftovers.
 
 ## What's New in 0.16.0
 

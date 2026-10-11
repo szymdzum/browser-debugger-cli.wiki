@@ -28,6 +28,8 @@ bdg https://example.com             # Full URL
 | `-a, --all` | Record tracking/analytics domains and capture every response body (incl. binary) |
 | `-m, --max-body-size <megabytes>` | Maximum response body size (default 5) |
 | `-q, --quiet` | Minimal output |
+| `--dialog <accept\|dismiss>` | How the session answers JavaScript dialogs, page loads included (default `accept`; read in any case) |
+| `--state <file>` | Restore cookies and storage saved by `bdg state save` before the first navigation. With `--chrome-ws-url`: exit 81 (attach, then `bdg state load`) |
 | `-j, --json` | JSON envelope with `targetUrl`, `port`, `chromePid`, `documentStatus`, ... |
 
 The start prints a few lines (`-q`: one line):
@@ -65,6 +67,7 @@ bdg status                          # Page, PIDs, port, viewport, color scheme, 
 bdg status --verbose                # Also Chrome executable, mode and profile
 bdg status --json                   # { active, pageState, activity, autoStopAt?, ... }
 bdg page info                       # Just the URL and title (--json: data.url, data.title)
+bdg status --include-sensitive      # URL tokens as captured (user:pass@ still removed), with a warning
 ```
 
 `bdg status` starts with `Session active: <url> — <title>` and shows the viewport and color scheme the page renders with:
@@ -75,6 +78,8 @@ Session active: https://example.com/ — Example Domain
 Viewport:         1920×993
 Color scheme:     prefers-color-scheme: dark (from the system setting)
 ```
+
+**Page URLs are shown without credentials** (v0.17.0), in every command and in `daemon.log`: `user:pass@` is removed and credential query/fragment parameters (`token`, `access_token`, `id_token`, `code`, `sig`, `key`, secret field names) are shown as `••••` (`http://app.test/cb?code=••••&state=ok`). `status`, `sessions`, `page info`, `page tabs`, `network list` and `peek` take `--include-sensitive` to show the parameters with a warning; `user:pass@` is never shown.
 
 When the session has downloaded files, `bdg status` and `bdg peek` list them (`Downloads: 2 (last: report.txt → …, completed)`; JSON `activity.downloads` / `data.downloads`).
 
@@ -100,7 +105,7 @@ bdg cleanup --force                 # Kill a stuck session (daemon + its Chrome)
 bdg cleanup --remove-output         # Also remove a legacy session.json
 ```
 
-`--aggressive` is an alias for `--force`. Neither touches Chrome processes bdg did not launch. Downloaded files are kept (`Downloads kept: N files in <dir>`, JSON `downloadsKept`); `--purge` deletes a named session's directory, downloads included.
+Cleanup also removes atomic-write leftovers (temporary files of interrupted session-file writes) with the session files. `--aggressive` is an alias for `--force`. Neither touches Chrome processes bdg did not launch. Downloaded files are kept (`Downloads kept: N files in <dir>`, JSON `downloadsKept`); `--purge` deletes a named session's directory, downloads included.
 
 ### Install the Agent Skill
 
@@ -155,7 +160,29 @@ bdg page emulate --mobile                    # A phone (390x844 unless --viewpor
 - Reports the document's HTTP status and warns on 4xx/5xx (`⚠ The page responded with HTTP 404`)
 - Unreachable URL: exit 80. `page back` with no history entry: exit 81
 - A page still loading after the wait gets the same `⚠ The page is still loading …` warning and `data.loading` as `bdg <url>`
+- `page tabs`, `page switch`, `page close` manage the browser's tabs (see [Tabs and popups](#tabs-and-popups))
 - `page emulate` applies like `--viewport`/`--color-scheme`/`--mobile` at start, without a reload. Screenshots and `bdg status` follow it.
+
+### Tabs and popups
+
+```bash
+bdg page tabs                                # Tabs (2): * [0] Shop  http://localhost:3000/ (--include-sensitive: URL tokens as captured)
+bdg page switch 1                            # Act on tab 1 (0-based), a target id or a part of the URL
+bdg page close [target]                      # Close a tab (index, target id, URL part, url:<part>); default: the session tab
+```
+
+An action that opens a popup or tab says so: `Opened: popup http://localhost:3000/authorize (bdg page switch 1)` (JSON `opened: [{ url, targetId, kind, index }]`, `kind` `popup` or `tab`; `page tabs --json` has `kind` too). After `page switch`, `dom` commands, `bdg cdp` and telemetry act on that tab. When the session tab closes, the session moves to its opener (or the previous tab) and the next action result says `Tab closed: …`. Ctrl-C during `page switch` waits for it to finish, then exits 130 (143) saying whether the session moved.
+
+### Save and Load Auth State
+
+```bash
+bdg state save login.json                    # Cookies (session and HttpOnly too) and localStorage/sessionStorage
+bdg state save login.json --origin https://auth.example.com   # Only these origins' storage (repeatable)
+bdg localhost:3000/admin --state login.json  # Restore before the first navigation
+bdg --session other state load login.json    # Into a running session, then reload (--no-reload to skip)
+```
+
+`state load` writes storage only for saved origins the page has frames of; others are listed as `skipped` (`not-on-page`: use `--state` at start). `--state` with `--chrome-ws-url` exits 81.
 
 ---
 
@@ -369,13 +396,15 @@ bdg dom scroll --bottom                         # Or --top
 ```
 
 **Behavior:**
+- `dom fill` types text like a user (empties the field, then `Input.insertText`): the page gets trusted `beforeinput` and `input` events with `inputType`, `change` on blur, and Chrome applies `minlength`
 - Real mouse and keyboard input; `click`/`hover` fall back to DOM events with a warning when the element is covered or has no size
 - `click`, `fill`, `hover`, `pressKey` wait for the requests the action starts (150 ms idle, up to 2 s; `--no-wait` to skip); `scroll` waits for lazy-loaded content. For later results use `dom wait`
 - Warnings for a selector matching several elements, a hidden/inert field, or a field behind a modal
 - Disabled, read-only fields and values the browser would not accept (bad color, out-of-range range value) exit 81
 - `submit` refuses a form with invalid fields or a disabled submit button (81)
-- `alert`/`confirm`/`prompt` dialogs are accepted automatically and listed in the result and in `bdg console`
-- Password values are masked in the output
+- `alert`/`confirm`/`prompt` dialogs are accepted automatically and listed in the result and in `bdg console`. `--dialog accept|dismiss` and `--prompt-text <text>` choose the answer for dialogs an action opens (`dom click "#delete" --dialog dismiss`); an accepted `prompt()` without `--prompt-text` gets the page's default value
+- A `click` on a submit button, or `pressKey Enter`, whose form fails browser validation prints `⚠ Submit blocked: email: Please include an '@' …` (JSON `submitBlocked`)
+- Secret values are masked in the output: password fields, `cc-*`/`one-time-code` autocomplete, and fields whose name, id, autocomplete or label text names a secret
 - A scroll that moved nothing warns why (`Nothing to scroll: the document is no taller than the viewport (993px)`)
 
 ### Action Results
@@ -407,6 +436,7 @@ Requests during the action (9):
 `Page:` and `New text:` are left out when nothing changed. Warnings replace the `✓`:
 
 - **No visible effect**: a `click` or `submit` with no DOM change, request or navigation (checked again after 300 ms) prints `⚠ Element Clicked (no visible effect observed: no DOM change, requests or navigation within 300 ms)` (`effect: "none"`, still exit 0)
+- **Submit blocked**: `⚠ Submit blocked: city: Please fill in this field.` when the browser's validation stops the submit a click or key started
 - **Value mismatch**: `dom fill` reads the value back; if the page rejected or moved it, it warns `The field's value is "" after filling (expected "Lovelace"); the page may have rejected or moved the input`, adding `the value appeared in input#first-name instead` when another field got it (`valueMismatch: { expected, actual, movedTo? }`, still exit 0)
 - **Other warnings** (covered element clicked with DOM events, click not received) start the output with `⚠ Element Clicked (with warnings)`
 
@@ -544,6 +574,10 @@ bdg network list --filter "!domain:cdn.*"       # Negate with !
 bdg network list --preset errors
 bdg network list --type XHR,Fetch
 bdg network list --follow                       # Stream new requests
+bdg network list --page current                 # Only the loaded page's requests (default for errors, failed, slow)
+bdg network list --preset errors --page all     # Include earlier pages
+bdg network list --sort size --last 5           # 5 heaviest (--sort duration, --sort start)
+bdg network list --include-sensitive            # URL tokens as captured (masked as •••• by default)
 bdg network list --verbose                      # Full URLs
 bdg network list --json                         # { requests, totalCount, filteredCount }
 ```
@@ -562,7 +596,7 @@ bdg network har errors.har --filter "status-code:>=400"
 bdg network har full.har --include-sensitive   # Keep credentials (default: sanitized)
 ```
 
-HAR 1.2 (opens in Chrome DevTools). Includes WebSocket messages. Sanitized by default, as Chrome DevTools does: credential headers, cookie values, URL tokens (`?code=`, `?access_token=`) and credential fields of request bodies, response bodies (`{"access_token":"[redacted]","expires_in":3600}`) and WebSocket messages become `[redacted]`, and names stay. Bodies are read as JSON, forms, socket.io/SockJS packets, server-sent events, NDJSON and UTF-8 base64; a whole JWT is redacted under any name. Matching is name-based (`password`, `token`, `secret`, `passphrase`, `csrf`, `auth_code`, `code_verifier`, camelCase `userPin`, ...). Only credential values are replaced, so every other byte stays (64-bit numbers too). Non-JSON syntax (JSONP, single quotes, STOMP `passcode:` lines) is kept as captured; `log.comment` says what was sanitized. Bodies bdg did not capture carry the reason as `content.comment` / `postData.comment`. Files are written with mode 0600. Export before `bdg stop`: data is discarded with the session.
+HAR 1.2 (opens in Chrome DevTools). Secret form-control values in HTML response bodies are masked too. Includes WebSocket messages. Sanitized by default, as Chrome DevTools does: credential headers, cookie values, URL tokens (`?code=`, `?access_token=`) and credential fields of request bodies, response bodies (`{"access_token":"[redacted]","expires_in":3600}`) and WebSocket messages become `[redacted]`, and names stay. Bodies are read as JSON, forms, socket.io/SockJS packets, server-sent events, NDJSON and UTF-8 base64; a whole JWT is redacted under any name. Matching is name-based (`password`, `token`, `secret`, `passphrase`, `csrf`, `auth_code`, `code_verifier`, camelCase `userPin`, ...). Only credential values are replaced, so every other byte stays (64-bit numbers too). Non-JSON syntax (JSONP, single quotes, STOMP `passcode:` lines) is kept as captured; `log.comment` says what was sanitized. Bodies bdg did not capture carry the reason as `content.comment` / `postData.comment`. Files are written with mode 0600. Export before `bdg stop`: data is discarded with the session.
 
 ### Headers and Cookies
 
@@ -574,6 +608,8 @@ bdg network document                            # Main document (same as headers
 bdg network getCookies                          # Cookies of the current page
 bdg network getCookies --url https://api.example.com
 ```
+
+`details network`, `network headers` and `network document` mask credentials as `••••` by default (cookie and `Authorization` values, API key/CSRF headers, URL and body tokens); a last line says so (`masked: true` in JSON). `--include-sensitive` shows them with a warning. `network getCookies` is not masked.
 
 `network headers` starts with the status line (`Status: GET 404 Not Found`; `method`, `status`, `statusText` in JSON). `network list` cuts long URLs in the middle so similar requests stay distinguishable (`--verbose` for full URLs).
 
@@ -608,8 +644,14 @@ bdg peek --type XHR,Fetch           # Resource types
 bdg peek --verbose                  # Full URLs
 bdg peek --follow                   # Live view, refreshed every second (--interval <ms>)
 bdg details network <requestId>     # Headers, timing, body (WebSocket messages too)
+bdg details network <id> --body     # Only the response body, whole and raw (pipe it: | jq .)
+bdg details network <id> --no-body  # Headers and timing only
+bdg details network <id> --body-max 2000   # Cut the body at 2000 characters (0 = whole)
+bdg details network <id> --include-sensitive   # Credentials as captured (masked as •••• by default)
 bdg details console <index>         # Message with arguments and stack
 ```
+
+The body is cut at 20000 characters by default, in text and `--json` (`bodyTruncated: true`, `bodyLength`); `--body` or `--body-max 0` gives it whole. `peek` marks entries of earlier page loads `(previous page)`.
 
 A body bdg did not capture comes with the reason (`bodyNotCaptured` / `requestBodyNotCaptured` in JSON, `(not captured: …)` in text): a binary or too large body, a body evicted at the 100 MB budget (request and response bodies share it), or one Chrome no longer had (`Chrome no longer had the body (its network buffer evicted it, or the request was cancelled)`).
 
@@ -636,6 +678,14 @@ bdg cdp Network.CookieSameSite --describe   # A protocol type: enum values or ob
 bdg cdp Runtime.evaluate --params '{"expression":"document.title","returnByValue":true}'
 bdg cdp Network.getCookies --json | jq '.data.result.cookies[] | select(.httpOnly)'
 ```
+
+```bash
+bdg cdp Tracing.end --collect Tracing.dataCollected --until Tracing.tracingComplete --out trace.ndjson   # One shot: subscribe, call, collect
+bdg cdp Fetch.enable --listen Fetch.requestPaused   # Buffer events (max 1000 / 10 MB)
+bdg cdp --events [<Event>] [--wait <s>] [--clear]   # Read and remove (or discard) buffered events
+```
+
+`--collect <Event>[,…]` subscribes before the method is sent and collects until the `--until` event or `--timeout` (default 10 s, max 120). Without `--out`, events are cut to about 20000 characters (`omitted` counts the rest); `--out <file>` writes them all.
 
 Without `--json`, `bdg cdp` prints text: lists and search results one line each, `--describe` with parameters, return values and an example, a method's result as indented JSON (`<Method>: done (no result data)` when empty), errors on stderr. Scripts that parse its output need `--json`, which gives `{ data: { method, result } }`. A method whose result reports a page exception (`Runtime.evaluate` of a throwing script) exits 91.
 
