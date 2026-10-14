@@ -22,6 +22,8 @@ bdg <url> --viewport 1280x800      # Exact viewport for the session
 bdg <url> --color-scheme dark      # Emulate prefers-color-scheme
 bdg <url> --mobile                 # Phone: 390x844 at 3x, touch, mobile user agent
 bdg <url> --chrome-ws-url 9222     # Attach to a running Chrome by its DevTools port
+bdg attach                         # List the tabs of your running Chrome
+bdg attach <tab>                   # Attach to one without reloading it (index, or part of URL/title)
 ```
 
 ### Discovery
@@ -145,6 +147,7 @@ is:from-cache                # Cached responses
 is:running                   # In progress
 is:failed                    # No response (DNS, refused, aborted, blocked)
 scheme:https                 # URL scheme
+url:access_token             # Part of the URL as shown (* matches anything)
 
 !domain:cdn.*                # Negate with !
 domain:api.* status-code:>=400   # Space = AND
@@ -180,7 +183,7 @@ bdg <command> --json | jq '.data'
 | **80-99** | **User errors** | **Fix input or state, don't retry unchanged** |
 | 80 | INVALID_URL | Fix the URL; check the server is reachable |
 | 81 | INVALID_ARGUMENTS | Check syntax (`bdg <command> --help`) |
-| 82 | PERMISSION_DENIED | Fix file/directory permissions |
+| 82 | PERMISSION_DENIED | Fix file/directory permissions; accept the "Allow remote debugging?" prompt |
 | 83 | RESOURCE_NOT_FOUND | Start a session / fix the selector or id |
 | 84 | RESOURCE_ALREADY_EXISTS | Session already running: use it or `bdg stop` |
 | 85 | RESOURCE_BUSY | Session starting or stopping: wait and retry |
@@ -189,11 +192,11 @@ bdg <command> --json | jq '.data'
 | 88 | NO_FORMS_FOUND | No forms on the page |
 | 89 | FORM_IN_IFRAME | Use the iframe's fields as the message says |
 | 90 | RESOURCE_CONFLICT | Request conflicts with the session state, or the page replaced a built-in an action uses |
-| 91 | SCRIPT_ERROR | Fix the JavaScript passed to `eval` |
+| 91 | SCRIPT_ERROR | Fix the JavaScript passed to `eval` (or the page's own code that threw during an action) |
 | **100-119** | **Software errors** | **Retry with backoff, or report** |
 | 100 | CHROME_LAUNCH_FAILURE | Check Chrome / use another `--port` |
 | 101 | CDP_CONNECTION_FAILURE | `bdg status`; restart the session |
-| 102 | CDP_TIMEOUT | Page or session did not answer; re-run the command |
+| 102 | CDP_TIMEOUT | Page or session did not answer (or the remote-debugging prompt was not answered); re-run the command |
 | 103 | SESSION_FILE_ERROR | Check the session directory |
 | 104 | UNHANDLED_EXCEPTION | Report a bug |
 | 105 | SIGNAL_HANDLER_ERROR | Restart the session |

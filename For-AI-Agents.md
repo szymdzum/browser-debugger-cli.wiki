@@ -26,13 +26,14 @@ bdg dom audit                                                   # Page-wide: con
 4. **`dom form` indices**: fill and click by the numbers it prints; it lists forms in an open dialog first and says `READY to submit` or what is still empty
 5. **a11y queries for consent and modal dialogs**: `bdg dom a11y query 'role=button name=Accept all'`; while one is open, `dom layout` says `page scrolling is locked … likely by dialog …`
 6. **One session per agent**: `--session <name>` (or `BDG_SESSION`), list them with `bdg sessions`
+7. **Debug the tab the user has open**: `bdg attach` lists the tabs of their Chrome, `bdg attach <tab>` attaches without reloading (needs `chrome://inspect/#remote-debugging`); `bdg stop` only detaches
 
 ## Self-Documenting Discovery
 
 **Agents don't need external docs** - bdg describes itself:
 
 ```bash
-# Everything the CLI can do: commands, options, exit codes (~29 KB)
+# Everything the CLI can do: commands, options, exit codes (~58 KB)
 bdg --help --json
 
 # One command in full: option behaviors, defaults, choices, examples
@@ -66,7 +67,7 @@ bdg cdp Storage.getCookies                  # 3. Execute
 
 ### Machine-Readable Help
 
-`bdg --help --json` is compact (~29 KB, about 7k tokens): a command tree with each command's name, first description line, arguments and flags, plus all exit codes, task mappings (task → command, with the CDP alternative), decision trees and the current runtime state (whether a session is active). `bdg <command> --help --json` describes one command in full (option behaviors, defaults, choices, help text with examples). `bdg --help --json --full` prints the whole full tree (~120 KB). Help JSON is not indented.
+`bdg --help --json` is compact (~58 KB, about 14k tokens): a command tree with each command's name, first description line, arguments and flags, plus all exit codes, task mappings (task → command, with the CDP alternative), decision trees and the current runtime state (whether a session is active). `bdg <command> --help --json` describes one command in full (option behaviors, defaults, choices, help text with examples). `bdg --help --json --full` prints the whole full tree (~120 KB). Help JSON is not indented.
 
 ```bash
 bdg --help --json | jq -r '.exitCodes[] | "\(.code) \(.name)"'
@@ -111,7 +112,7 @@ Common paths: `.data.nodes` (`dom query`, `a11y tree`), `.data.requests` (`netwo
 | **80-99** | **User errors** | **Fix the input or state; retrying unchanged won't help** |
 | 80 | INVALID_URL | Invalid or unreachable URL |
 | 81 | INVALID_ARGUMENTS | Bad arguments, options or values |
-| 82 | PERMISSION_DENIED | Insufficient permissions |
+| 82 | PERMISSION_DENIED | Insufficient permissions, or the "Allow remote debugging?" prompt was declined (`bdg attach`, `--chrome-ws-url`) |
 | 83 | RESOURCE_NOT_FOUND | No session, no matching element, unknown id |
 | 84 | RESOURCE_ALREADY_EXISTS | A session is already running |
 | 85 | RESOURCE_BUSY | Session still starting or shutting down |
@@ -120,11 +121,11 @@ Common paths: `.data.nodes` (`dom query`, `a11y tree`), `.data.requests` (`netwo
 | 88 | NO_FORMS_FOUND | No forms on the page |
 | 89 | FORM_IN_IFRAME | Form is inside an iframe |
 | 90 | RESOURCE_CONFLICT | Conflicts with the current state (e.g. start cancelled by `bdg stop`, or the page replaced a built-in an action's script uses) |
-| 91 | SCRIPT_ERROR | The script given to `dom eval` threw |
+| 91 | SCRIPT_ERROR | The script given to `dom eval` threw, or the page's own code threw during an action |
 | **100-119** | **Software errors** | **External or internal failure; may retry** |
 | 100 | CHROME_LAUNCH_FAILURE | Chrome failed to launch (also: port in use) |
 | 101 | CDP_CONNECTION_FAILURE | Could not connect to Chrome |
-| 102 | CDP_TIMEOUT | Timed out, or the page/session did not respond |
+| 102 | CDP_TIMEOUT | Timed out, or the page/session did not respond (also an unanswered "Allow remote debugging?" prompt) |
 | 103 | SESSION_FILE_ERROR | Session file or directory problem |
 | 104 | UNHANDLED_EXCEPTION | Internal bug |
 | 105 | SIGNAL_HANDLER_ERROR | Signal handling failed |
@@ -186,7 +187,7 @@ bdg dom screenshot page.png         # Resized to ~1,600 tokens for vision models
 
 - Semantic output (`[Role] "Name" (properties)`) instead of HTML
 - Previews show the rendered text only; `dom query` and `dom a11y query` list the first 50 matches (`--json`: 100, with `count` and `omitted`; `--limit <n>` for more, 0 = all); `dom query` indexes the first 1000
-- `bdg --help --json` is about 7k tokens; ask for one command with `bdg <command> --help --json`
+- `bdg --help --json` is about 14k tokens; ask for one command with `bdg <command> --help --json`
 - The session start prints 4-7 lines; `dom query` ends with one `Next:` line
 - Tracking/ad requests and binary bodies are skipped unless `--all`
 

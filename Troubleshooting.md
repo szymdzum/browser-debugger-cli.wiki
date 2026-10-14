@@ -279,7 +279,7 @@ The session directory must be a writable directory with a short enough path for 
 | 1 | Generic error | Check stderr |
 | 80 | Invalid or unreachable URL | Fix URL / start the server |
 | 81 | Invalid arguments | Check syntax (`--help`) |
-| 82 | Permission denied | Fix permissions |
+| 82 | Permission denied (or "Allow remote debugging?" declined) | Fix permissions / accept the prompt |
 | 83 | Not found (session, element, id) | Start a session / fix the selector |
 | 84 | Session already running | Use it or `bdg stop` |
 | 85 | Busy (starting or stopping) | Wait and retry |
@@ -288,10 +288,10 @@ The session directory must be a writable directory with a short enough path for 
 | 88 | No forms found | Check the page |
 | 89 | Form in iframe | Follow the message |
 | 90 | Conflicts with session state, or the page replaced a built-in an action uses | Follow the message |
-| 91 | Script threw | Fix the JavaScript |
+| 91 | Script threw (also page code during an action) | Fix the JavaScript |
 | 100 | Chrome launch failed | Check Chrome, port, flags |
 | 101 | CDP connection failed | `bdg status`; restart |
-| 102 | Timeout / not responding | Re-run; `bdg cleanup --force` if stuck |
+| 102 | Timeout / not responding (or remote-debugging prompt unanswered) | Re-run; `bdg cleanup --force` if stuck |
 | 103 | Session file error | Check the session directory |
 | 104 | Unhandled exception | Report a bug |
 | 105 | Signal handler error | Restart session |

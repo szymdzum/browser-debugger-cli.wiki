@@ -2,7 +2,7 @@
 
 Chrome DevTools Protocol in your terminal. **Designed for AI agents** and developers who want direct browser control without framework overhead.
 
-> Current release: **v0.17.0** ([release notes](https://github.com/szymdzum/browser-debugger-cli/releases/tag/v0.17.0), [changelog](https://github.com/szymdzum/browser-debugger-cli/blob/main/CHANGELOG.md)). See [What's New in 0.17.0](#whats-new-in-0170) below.
+> Current release: **v0.18.0** ([release notes](https://github.com/szymdzum/browser-debugger-cli/releases/tag/v0.18.0), [changelog](https://github.com/szymdzum/browser-debugger-cli/blob/main/CHANGELOG.md)). See [What's New in 0.18.0](#whats-new-in-0180) below.
 
 ## Quick Navigation
 
@@ -15,6 +15,26 @@ Chrome DevTools Protocol in your terminal. **Designed for AI agents** and develo
 | **[Quick Reference](Quick-Reference)** | Fast lookup: commands, filters, exit codes, quick fixes |
 | **[Architecture](Architecture)** | How bdg works: daemon, IPC, session lifecycle |
 | **[Troubleshooting](Troubleshooting)** | Common errors and how to fix them |
+
+## What's New in 0.18.0
+
+0.18.0 attaches to the Chrome you already have open, makes action results more honest, and ends every command cleanly on Ctrl-C. Full notes: [GitHub release v0.18.0](https://github.com/szymdzum/browser-debugger-cli/releases/tag/v0.18.0).
+
+- **`bdg attach [tab]`**: list the tabs of your running Chrome, or attach to one without reloading it (enable `chrome://inspect/#remote-debugging`). Earlier console messages and exceptions are replayed.
+- **`network list --filter url:<text>`**: filter by part of the URL (`!url:` negates, `*` matches anything); `domain:<host>:<port>` now compares the port.
+- **Honest action results**: `Form submitted`, `Button changed`, `Activated`, `Expanded`, `DOM changed (N nodes)`, `Focus moved to`; repeated requests share one row; tracker errors are hidden.
+- **Ctrl-C**: every interrupted command prints an `Interrupted` envelope (`--json`) or one line; `dom eval` stops its script on the page.
+- **`status` and `peek`** show a page that is still loading and what it waits on.
+
+Breaking changes:
+
+- Bare `bdg --json` and `bdg <group> --json` (`bdg page --json`, ...) exit 81 with an error envelope instead of printing help. Use `bdg --help --json` for the help document.
+- Help JSON `options` is an array of `{flags, description, required, takesValue, optional}` everywhere (the compact root help used a map). Read it as an array.
+- A page-code failure during an action (`dom click`, `fill`, `submit`, `pressKey`, `scroll`) exits 91, not 110 (`pressKey` on a page that replaced built-ins exits 90). Match 91 and 90.
+- `--chrome-ws-url`: a declined "Allow remote debugging?" prompt exits 82, an unanswered one 102 after 30 s. Handle both.
+- A `--filter` with an odd number of `"` exits 81. Write `"url:a b"`, not `url:"a b"`.
+- `dom screenshot --follow` exits 130 / 143 on Ctrl-C / SIGTERM.
+- `dom eval` no longer leaves top-level `const`, `let` or `class` on the page. Use `window.x = ...` to share state between evals.
 
 ## What's New in 0.17.0
 

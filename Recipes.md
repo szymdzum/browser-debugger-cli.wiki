@@ -460,6 +460,17 @@ bdg https://example.com --chrome-ws-url 9222
 
 bdg uses the first open tab; that Chrome keeps running after `bdg stop`.
 
+### Debug the Tab You Already Have Open
+
+```bash
+# Once: enable chrome://inspect/#remote-debugging in your Chrome
+bdg attach                          # List the open tabs: [0] title — url
+bdg attach checkout                 # Attach to the tab whose URL or title matches; no reload
+bdg console                         # Includes messages from before the attach
+bdg dom query "button"
+bdg stop                            # Only detaches; the tab and Chrome keep running
+```
+
 ### Parallel Sessions (one per agent)
 
 ```bash

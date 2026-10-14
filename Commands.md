@@ -1,6 +1,6 @@
 # Commands Reference
 
-Complete command reference for bdg v0.13.0. The authoritative, machine-readable version is `bdg --help --json` (compact; `bdg <command> --help --json` describes one command in full); every command also has `bdg <command> --help`.
+Complete command reference for bdg v0.18.0. The authoritative, machine-readable version is `bdg --help --json` (compact; `bdg <command> --help --json` describes one command in full); every command also has `bdg <command> --help`.
 
 ## Session Lifecycle
 
@@ -20,7 +20,7 @@ bdg https://example.com             # Full URL
 | `--headless` / `--no-headless` | Run Chrome without / with a window (default: a window on macOS unless over SSH or `CI` is set, on Linux when `DISPLAY` or `WAYLAND_DISPLAY` is set; `CI=false`/`0` don't count). Agents running unattended on a Mac should pass `--headless` |
 | `-u, --user-data-dir <path>` | Chrome profile directory (default: `~/.bdg/chrome-profile`) |
 | `--chrome-flags <flags>` | Extra Chrome flags, space-separated (or `BDG_CHROME_FLAGS`) |
-| `--chrome-ws-url <url>` | Attach to an existing Chrome: its DevTools port (`9222`, `host:port`, `http://host:port`) or a browser/page WebSocket URL |
+| `--chrome-ws-url <url>` | Attach to an existing Chrome: its DevTools port (`9222`, `host:port`, `http://host:port`) or a browser/page WebSocket URL. A declined "Allow remote debugging?" prompt exits 82, an unanswered one 102 after 30 s |
 | `--viewport <WxH>` | Exact viewport in CSS px for the whole session, e.g. `1280x800` (default: 1920x1080 window) |
 | `--color-scheme <scheme>` | Emulate `prefers-color-scheme`: `light` or `dark` (default: the system setting) |
 | `--mobile` | Emulate a phone: 390x844 viewport (unless `--viewport`) at pixel ratio 3 with mobile layout, touch and an Android Chrome user agent |
@@ -59,6 +59,20 @@ bdg https://app.example.com --chrome-ws-url 9222
 ```
 
 bdg looks up the WebSocket URL itself. That Chrome keeps running after `bdg stop`. `--port`, `-u` and `--[no-]headless` cannot be combined with it (exit 81); a Chrome or tab another bdg session uses is refused (exit 90). Downloads are the exception (see [Downloads](#downloads)): that Chrome saves them in its own download folder (usually `~/Downloads`), and only downloads of the session's page are reported (not those of tabs or popups it opens).
+
+To work on a tab you already have open, without reloading it, use `bdg attach`:
+
+```bash
+bdg attach                          # List the page tabs: [0] title — url
+bdg attach checkout                 # Attach to the tab whose URL or title contains "checkout"
+bdg attach 2                        # A number is always an index from the list
+bdg attach --user-data-dir <dir>    # Another Chromium profile (Canary, Edge, Brave)
+bdg attach 0 --timeout 600          # Auto-stop the session after 600 s
+```
+
+Enable `chrome://inspect/#remote-debugging` in Chrome once; bdg then finds it through `DevToolsActivePort` of the default profile (`--user-data-dir <dir>` reads another profile, `--chrome-ws-url <port | http://host:port | ws://...>` gives the endpoint). Without `tab` it only lists the tabs (JSON `data.tabs: [{ index, targetId, title, url }]`). With `tab` it starts a session on that tab, never reloads or navigates it, replays console messages, exceptions and Log entries from before the attach, and reports downloads (JSON `data.attached: true`). `bdg stop` only detaches; the tab and Chrome keep running. Earlier network requests are not available.
+
+Exit codes: 83 no tab matches (the tab list is shown) or the `DevToolsActivePort` file is missing, garbled or stale, 81 several tabs match, 82 the "Allow remote debugging?" prompt was declined, 102 it was not answered in time.
 
 ### Check Status
 
@@ -510,9 +524,9 @@ bdg dom eval "location.href" --json             # { result, type }
 ```
 
 - Human output prints strings raw (`My Page`, not `"My Page"`); empty, `"undefined"` and JSON-like strings stay quoted. `--json` is unchanged
-- Works like the DevTools console: `const`/`let` may be re-declared in later calls
+- Works like the DevTools console: `const`, `let` and `class` stay local to the call (a later call can re-declare them); use `window.x = ...` to keep state between calls
 - Values JSON cannot represent are described (`NaN`, `123n`, `button#submit`, `Map(1) {...}`)
-- A script that throws exits **91**; a script running over 20 s is terminated and exits **102** (the page stays usable)
+- A script that throws exits **91** (so does page code that throws during `dom click`, `fill`, `submit`, `pressKey` or `scroll`); a script running over 20 s is terminated and exits **102** (the page stays usable)
 
 ### Iframes
 
@@ -571,6 +585,7 @@ bdg network list --last 0                       # All
 bdg network list --filter "status-code:>=400"
 bdg network list --filter "domain:api.* method:POST"   # AND
 bdg network list --filter "!domain:cdn.*"       # Negate with !
+bdg network list --filter "url:access_token"    # Part of the URL as shown (!url: negates, * matches anything)
 bdg network list --preset errors
 bdg network list --type XHR,Fetch
 bdg network list --follow                       # Stream new requests
@@ -582,7 +597,7 @@ bdg network list --verbose                      # Full URLs
 bdg network list --json                         # { requests, totalCount, filteredCount }
 ```
 
-**Filters:** `status-code:`, `domain:`, `method:`, `mime-type:`, `resource-type:`, `larger-than:`, `duration:`, `has-response-header:`, `is:from-cache`, `is:running`, `is:failed`, `scheme:`. Operators for numbers: `=`, `>=`, `<=`, `>`, `<`.
+**Filters:** `status-code:`, `domain:`, `method:`, `mime-type:`, `resource-type:`, `larger-than:`, `duration:`, `has-response-header:`, `is:from-cache`, `is:running`, `is:failed`, `scheme:`, `url:`. `domain:<host>:<port>` compares the port. A filter with an odd number of `"` exits 81 (write `"url:a b"`). Operators for numbers: `=`, `>=`, `<=`, `>`, `<`.
 
 **Presets:** `errors`, `api`, `large`, `cached`, `documents`, `media`, `scripts`, `failed`, `pending`, `slow` (see [Quick Reference](Quick-Reference#presets)).
 
