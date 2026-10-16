@@ -2,7 +2,7 @@
 
 Chrome DevTools Protocol in your terminal. **Designed for AI agents** and developers who want direct browser control without framework overhead.
 
-> Current release: **v0.18.0** ([release notes](https://github.com/szymdzum/browser-debugger-cli/releases/tag/v0.18.0), [changelog](https://github.com/szymdzum/browser-debugger-cli/blob/main/CHANGELOG.md)). See [What's New in 0.18.0](#whats-new-in-0180) below.
+> Current release: **v0.19.0** ([release notes](https://github.com/szymdzum/browser-debugger-cli/releases/tag/v0.19.0), [changelog](https://github.com/szymdzum/browser-debugger-cli/blob/main/CHANGELOG.md)). See [What's New in 0.19.0](#whats-new-in-0190) below.
 
 ## Quick Navigation
 
@@ -15,6 +15,21 @@ Chrome DevTools Protocol in your terminal. **Designed for AI agents** and develo
 | **[Quick Reference](Quick-Reference)** | Fast lookup: commands, filters, exit codes, quick fixes |
 | **[Architecture](Architecture)** | How bdg works: daemon, IPC, session lifecycle |
 | **[Troubleshooting](Troubleshooting)** | Common errors and how to fix them |
+
+## What's New in 0.19.0
+
+0.19.0 makes interrupting a slow start reliable, fixes HAR body sizes, and separates what an action changed from what the page changes by itself. Full notes: [GitHub release v0.19.0](https://github.com/szymdzum/browser-debugger-cli/releases/tag/v0.19.0).
+
+- **Ctrl-C during the start** returns in well under a second at any moment, even while the page hasn't answered, and leaves no session.
+- **`Also changing:`** (`alsoChanging`) names regions the page kept updating on its own (tickers, polled badges); they no longer fill `New text:` or mark an action "still changing".
+- **`Shown:`** lists a `<dialog>` a click opens; `New text:` after a navigation skips footer headings.
+- **`dom wait`** timeouts on a loading page name the pending requests (`pending`, `pendingCount`).
+- **Performance recipes** (LCP, CLS, long tasks, CPU profile) in the [Commands](Commands) reference.
+
+Behaviour changes (no breaking changes):
+
+- A start you interrupt (Ctrl-C, SIGTERM, `bdg stop`) force-kills its Chrome 500 ms after `Browser.close`. Profile data Chrome hadn't written may be lost; with a real `--user-data-dir`, Chrome may show its restore prompt next time. A normal `bdg stop` is unchanged.
+- HAR `response.bodySize` no longer includes the headers (0 for 304 / cache hits, -1 when unknown).
 
 ## What's New in 0.18.0
 

@@ -1,6 +1,6 @@
 # Commands Reference
 
-Complete command reference for bdg v0.18.0. The authoritative, machine-readable version is `bdg --help --json` (compact; `bdg <command> --help --json` describes one command in full); every command also has `bdg <command> --help`.
+Complete command reference for bdg v0.19.0. The authoritative, machine-readable version is `bdg --help --json` (compact; `bdg <command> --help --json` describes one command in full); every command also has `bdg <command> --help`.
 
 ## Session Lifecycle
 
@@ -43,7 +43,7 @@ More: bdg --help (bdg --help --json for agents)
 
 Only one session runs per session name. A second `bdg <url>` exits 84 and reports the running session. An unreachable URL exits 80. Invalid `--viewport` / `--color-scheme` values exit 81.
 
-Ctrl-C at any moment of the start cancels it: bdg waits (up to 3 s) until the daemon and its Chrome are gone, then exits 130 (143 for SIGTERM), so the next `bdg status` or `bdg <url>` sees no session; a second Ctrl-C exits at once. `bdg stop` during a slow Chrome start ends it at once. A Chrome that runs but does not open its debugging port within 25 s is reported as such (`Chrome started (pid N) but did not open its debugging port …`, exit 100), not as a port conflict.
+Ctrl-C at any moment of the start cancels it, also while the page has not answered yet: the navigation is aborted, Chrome is closed (killed if it has not exited 500 ms after `Browser.close`), and bdg exits 130 (143 for SIGTERM) once the daemon and its Chrome are gone, so the next `bdg status` or `bdg <url>` sees no session; a second Ctrl-C exits at once. `bdg stop` during a slow Chrome start ends it at once. A Chrome that runs but does not open its debugging port within 25 s is reported as such (`Chrome started (pid N) but did not open its debugging port …`, exit 100), not as a port conflict.
 
 A page that has not finished loading within the start's wait still starts the session (exit 0) with a warning, and JSON adds `data.loading: { readyState, pending, pendingCount }`:
 
