@@ -619,7 +619,6 @@ HAR 1.2 (opens in Chrome DevTools). Secret form-control values in HTML response 
 bdg network headers                             # Main document request
 bdg network headers <requestId>                 # A specific request
 bdg network headers --header content-security-policy
-bdg network document                            # Main document (same as headers without id)
 bdg network cookies                          # Cookies of the current page
 bdg network cookies --url https://api.example.com
 ```
