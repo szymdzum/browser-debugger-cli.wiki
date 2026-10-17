@@ -624,7 +624,7 @@ bdg network cookies                          # Cookies of the current page
 bdg network cookies --url https://api.example.com
 ```
 
-`details network`, `network headers` and `network document` mask credentials as `••••` by default (cookie and `Authorization` values, API key/CSRF headers, URL and body tokens); a last line says so (`masked: true` in JSON). `--include-sensitive` shows them with a warning. `network getCookies` is not masked.
+`network details` and `network headers` mask credentials as `••••` by default (cookie and `Authorization` values, API key/CSRF headers, URL and body tokens); a last line says so (`masked: true` in JSON). `--include-sensitive` shows them with a warning. `network cookies` is not masked.
 
 `network headers` starts with the status line (`Status: GET 404 Not Found`; `method`, `status`, `statusText` in JSON). `network list` cuts long URLs in the middle so similar requests stay distinguishable (`--verbose` for full URLs).
 
