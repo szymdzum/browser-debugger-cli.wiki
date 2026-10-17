@@ -75,7 +75,7 @@ While the session runs, the daemon records:
 - **Network requests**: documents, XHR/Fetch, scripts, WebSockets (with messages), including requests of iframes and workers
 - **Console messages**: page logs, browser messages (failed loads, CORS, security), iframes and workers
 
-Tracking and ad domains, binary bodies and bodies over `--max-body-size` are skipped unless `--all` is used.
+Tracking and ad domains, binary bodies and bodies over `--max-body-size` are skipped unless `--capture-all` is used.
 
 The data is available through `peek`, `tail`, `network list`, `console`, `details` and `network har`. It lives in the daemon's memory only and is **discarded when the session ends**: export a HAR before `bdg stop`.
 
@@ -132,7 +132,7 @@ Requests and responses are newline-delimited JSON. The CLI turns every response 
 
 ## Chrome DevTools Protocol (CDP)
 
-The daemon holds one WebSocket to the page target. It also attaches to iframes and workers, so their network traffic and console messages are captured and cross-origin iframes can be evaluated in (`bdg dom eval --frame`).
+The daemon holds one WebSocket to the page target. It also attaches to iframes and workers, so their network traffic and console messages are captured and cross-origin iframes can be evaluated in (`bdg eval --frame`).
 
 bdg exposes **all 675 methods in 59 domains** through `bdg cdp`; high-level commands (`dom`, `page`, `network`, `console`) are built on the same connection. A few methods that would break the session (`Page.close`, `Browser.close`) are blocked and point to `bdg stop`.
 

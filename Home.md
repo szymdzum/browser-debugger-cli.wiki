@@ -2,7 +2,7 @@
 
 Chrome DevTools Protocol in your terminal. **Designed for AI agents** and developers who want direct browser control without framework overhead.
 
-> Current release: **v0.19.0** ([release notes](https://github.com/szymdzum/browser-debugger-cli/releases/tag/v0.19.0), [changelog](https://github.com/szymdzum/browser-debugger-cli/blob/main/CHANGELOG.md)). See [What's New in 0.19.0](#whats-new-in-0190) below.
+> Current release: **v0.20.0**, the last 0.x ([release notes](https://github.com/szymdzum/browser-debugger-cli/releases/tag/v0.20.0), [changelog](https://github.com/szymdzum/browser-debugger-cli/blob/main/CHANGELOG.md)). See [What's New in 0.20.0](#whats-new-in-0200) below.
 
 ## Quick Navigation
 
@@ -15,6 +15,29 @@ Chrome DevTools Protocol in your terminal. **Designed for AI agents** and develo
 | **[Quick Reference](Quick-Reference)** | Fast lookup: commands, filters, exit codes, quick fixes |
 | **[Architecture](Architecture)** | How bdg works: daemon, IPC, session lifecycle |
 | **[Troubleshooting](Troubleshooting)** | Common errors and how to fix them |
+
+## What's New in 0.20.0
+
+0.20.0 is the last 0.x release. It gives a set of commands and flags their 1.0 names. **Every old spelling still works**, prints one `Warning:` line on stderr (`warnings` in the `--json` envelope) naming the new one, and is hidden from help; **in 1.0 the old spellings stop working** (exit 81). Full notes: [GitHub release v0.20.0](https://github.com/szymdzum/browser-debugger-cli/releases/tag/v0.20.0).
+
+| Old | Use instead |
+|---|---|
+| `bdg tail` | `bdg peek --follow` |
+| `bdg details network <id>` / `details console <n>` | `bdg network details <id>` / `bdg console details <n>` |
+| `bdg network document` | `bdg network headers` |
+| `bdg dom eval` | `bdg eval` |
+| `bdg dom pressKey` | `bdg dom press-key` |
+| `bdg network getCookies` | `bdg network cookies` |
+| `bdg cleanup --aggressive`, `cleanup -f` | `bdg cleanup --force` |
+| `bdg <url> -t/--timeout`, `bdg attach --timeout` | `--stop-after <seconds>` |
+| `bdg <url> -a/--all` | `--capture-all` |
+| `bdg console -H/--history` | `bdg console --page all` |
+| `bdg dom audit --level` | `bdg dom audit --wcag` |
+| `bdg dom get --nth` | `bdg dom get --index` |
+| `bdg stop --kill-chrome` | `bdg stop` |
+| envelope `warning` (string) | `warnings` (array; both written in 0.x) |
+
+Also new: `console --follow --ndjson` (one JSON record per line), the page URL in follow-mode separators, `backendNodeId` in `dom query --json` and `dom get --raw --json`. `--compact` and `cleanup --remove-output` are removed (exit 81).
 
 ## What's New in 0.19.0
 

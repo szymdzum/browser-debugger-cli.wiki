@@ -186,7 +186,7 @@ bdg dom click 0
 
 ### Refused interactions (exit 81)
 
-Disabled or read-only fields, values the browser would reject (invalid color, out-of-range value, too long for `maxlength`), a form with invalid fields or a disabled submit button, and an unknown key in `pressKey` exit 81 with the reason.
+Disabled or read-only fields, values the browser would reject (invalid color, out-of-range value, too long for `maxlength`), a form with invalid fields or a disabled submit button, and an unknown key in `press-key` exit 81 with the reason.
 
 ### Page busy or frozen (exit 102)
 
@@ -207,9 +207,9 @@ The page's renderer is gone (out of memory, a Chrome bug, a killed process), but
 
 ### Action fails on a page that replaced built-ins (exit 90)
 
-Anti-bot scripts and old libraries (MooTools) replace built-ins like `getBoundingClientRect` or `dispatchEvent`. When that breaks an action's script, the error names the replaced built-ins and what was thrown. Try `bdg dom eval` to act on the element directly. Read commands (`dom query`, `get`, `layout`, `inspect`, ...) are not affected.
+Anti-bot scripts and old libraries (MooTools) replace built-ins like `getBoundingClientRect` or `dispatchEvent`. When that breaks an action's script, the error names the replaced built-ins and what was thrown. Try `bdg eval` to act on the element directly. Read commands (`dom query`, `get`, `layout`, `inspect`, ...) are not affected.
 
-### `dom eval` fails with exit 91
+### `eval` fails with exit 91
 
 The script threw an exception; the error is shown. Quoting problems are the usual cause - use single quotes outside and double quotes inside:
 
@@ -246,15 +246,15 @@ Follow the suggestion, or allow more time with `--timeout <ms>`.
 ```bash
 bdg page reload
 bdg network list
-bdg <url> --all          # Record tracking domains and all bodies
+bdg <url> --capture-all  # Record tracking domains and all bodies
 ```
 
 ### Missing Response Bodies
 
-Images, fonts, media and stylesheets get a placeholder, as do bodies over 5 MB. `bdg details network <id>` reports why a body was not captured (`bodyNotCaptured`, `requestBodyNotCaptured` for a request body): skipped by default, too large, evicted at the 100 MB budget that request and response bodies share, or `Chrome no longer had the body (its network buffer evicted it, or the request was cancelled)`. A HAR has the reason as `content.comment` / `postData.comment`.
+Images, fonts, media and stylesheets get a placeholder, as do bodies over 5 MB. `bdg network details <id>` reports why a body was not captured (`bodyNotCaptured`, `requestBodyNotCaptured` for a request body): skipped by default, too large, evicted at the 100 MB budget that request and response bodies share, or `Chrome no longer had the body (its network buffer evicted it, or the request was cancelled)`. A HAR has the reason as `content.comment` / `postData.comment`.
 
 ```bash
-bdg <url> --all --max-body-size 20
+bdg <url> --capture-all --max-body-size 20
 ```
 
 ### HAR export is empty or fails after `bdg stop`

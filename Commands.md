@@ -16,7 +16,7 @@ bdg https://example.com             # Full URL
 | Flag | Description |
 |------|-------------|
 | `-p, --port <number>` | Chrome debugging port (default 9222; the last port is remembered per session directory) |
-| `-t, --timeout <seconds>` | Stop the session this many seconds after the page has loaded |
+| `--stop-after <seconds>` | Stop the session this many seconds after the page has loaded |
 | `--headless` / `--no-headless` | Run Chrome without / with a window (default: a window on macOS unless over SSH or `CI` is set, on Linux when `DISPLAY` or `WAYLAND_DISPLAY` is set; `CI=false`/`0` don't count). Agents running unattended on a Mac should pass `--headless` |
 | `-u, --user-data-dir <path>` | Chrome profile directory (default: `~/.bdg/chrome-profile`) |
 | `--chrome-flags <flags>` | Extra Chrome flags, space-separated (or `BDG_CHROME_FLAGS`) |
@@ -25,7 +25,7 @@ bdg https://example.com             # Full URL
 | `--color-scheme <scheme>` | Emulate `prefers-color-scheme`: `light` or `dark` (default: the system setting) |
 | `--mobile` | Emulate a phone: 390x844 viewport (unless `--viewport`) at pixel ratio 3 with mobile layout, touch and an Android Chrome user agent |
 | `--session <name>` | Use a named session (own daemon, Chrome and port); env `BDG_SESSION`. See [Named Sessions](#named-sessions) |
-| `-a, --all` | Record tracking/analytics domains and capture every response body (incl. binary) |
+| `--capture-all` | Record tracking/analytics domains and capture every response body (incl. binary) |
 | `-m, --max-body-size <megabytes>` | Maximum response body size (default 5) |
 | `-q, --quiet` | Minimal output |
 | `--dialog <accept\|dismiss>` | How the session answers JavaScript dialogs, page loads included (default `accept`; read in any case) |
@@ -67,7 +67,7 @@ bdg attach                          # List the page tabs: [0] title — url
 bdg attach checkout                 # Attach to the tab whose URL or title contains "checkout"
 bdg attach 2                        # A number is always an index from the list
 bdg attach --user-data-dir <dir>    # Another Chromium profile (Canary, Edge, Brave)
-bdg attach 0 --timeout 600          # Auto-stop the session after 600 s
+bdg attach 0 --stop-after 600       # Auto-stop the session after 600 s
 ```
 
 Enable `chrome://inspect/#remote-debugging` in Chrome once; bdg then finds it through `DevToolsActivePort` of the default profile (`--user-data-dir <dir>` reads another profile, `--chrome-ws-url <port | http://host:port | ws://...>` gives the endpoint). Without `tab` it only lists the tabs (JSON `data.tabs: [{ index, targetId, title, url }]`). With `tab` it starts a session on that tab, never reloads or navigates it, replays console messages, exceptions and Log entries from before the attach, and reports downloads (JSON `data.attached: true`). `bdg stop` only detaches; the tab and Chrome keep running. Earlier network requests are not available.
@@ -97,7 +97,7 @@ Color scheme:     prefers-color-scheme: dark (from the system setting)
 
 When the session has downloaded files, `bdg status` and `bdg peek` list them (`Downloads: 2 (last: report.txt → …, completed)`; JSON `activity.downloads` / `data.downloads`).
 
-Without a session: `{ "active": false }`, plus `lastSession` (`reason`, `endedAt`) when the last session ended on its own (Chrome crashed, page closed, `--timeout` reached). Exit code 0 either way.
+Without a session: `{ "active": false }`, plus `lastSession` (`reason`, `endedAt`) when the last session ended on its own (Chrome crashed, page closed, `--stop-after` reached). Exit code 0 either way.
 
 #### Crashed Page
 
@@ -109,7 +109,7 @@ When the page's renderer crashes, the session stays up but the page cannot answe
 bdg stop                            # Close Chrome (if bdg launched it) and end the session
 ```
 
-`bdg stop` returns once the daemon has exited (up to 3 s; after that it warns and still exits 0). `--kill-chrome` is still accepted but has no extra effect. A Chrome attached with `--chrome-ws-url` keeps running.
+`bdg stop` returns once the daemon has exited (up to 3 s; after that it warns and still exits 0). A Chrome attached with `--chrome-ws-url` keeps running.
 
 ### Cleanup
 
@@ -119,7 +119,7 @@ bdg cleanup --force                 # Kill a stuck session (daemon + its Chrome)
 bdg cleanup --remove-output         # Also remove a legacy session.json
 ```
 
-Cleanup also removes atomic-write leftovers (temporary files of interrupted session-file writes) with the session files. `--aggressive` is an alias for `--force`. Neither touches Chrome processes bdg did not launch. Downloaded files are kept (`Downloads kept: N files in <dir>`, JSON `downloadsKept`); `--purge` deletes a named session's directory, downloads included.
+Cleanup also removes atomic-write leftovers (temporary files of interrupted session-file writes) with the session files. Neither touches Chrome processes bdg did not launch. Downloaded files are kept (`Downloads kept: N files in <dir>`, JSON `downloadsKept`); `--purge` deletes a named session's directory, downloads included.
 
 ### Install the Agent Skill
 
@@ -151,7 +151,7 @@ SESSION    STATE   PORT  PID    URL
 - `--session` wins over `BDG_SESSION`; without either, the default session is used as before
 - Names are 1-40 letters, digits, `-` or `_`, start with a letter or digit, and are lower-cased (`ALPHA` is `alpha`)
 - Without `--port`, a named session takes the first free port from 9223 up
-- `bdg sessions` also lists `crashed` (Chrome still running) and `stale` (files left) sessions with their cleanup command, and sessions that ended without `bdg stop` (Chrome crashed or closed, page closed, `--timeout`) as `ended`, with why and when (JSON `endReason`, `endedAt`) until they start again or `bdg cleanup` runs
+- `bdg sessions` also lists `crashed` (Chrome still running) and `stale` (files left) sessions with their cleanup command, and sessions that ended without `bdg stop` (Chrome crashed or closed, page closed, `--stop-after`) as `ended`, with why and when (JSON `endReason`, `endedAt`) until they start again or `bdg cleanup` runs
 - `--purge` needs `--session`
 
 ---
@@ -230,13 +230,13 @@ bdg dom fill 'label:has-text("Customer name") input' "Ada"    # Input inside tha
 bdg dom click 'tr:text-is("Ada Lovelace") > td button'        # Button in a table row
 ```
 
-`dom fill`, `dom click` and `dom pressKey` on a `<label>` act on its control (reported as `input (via label)`).
+`dom fill`, `dom click` and `dom press-key` on a `<label>` act on its control (reported as `input (via label)`).
 
-Cross-origin iframes and closed shadow roots are not searched (use `dom eval --frame` for cross-origin iframes). While the page is still loading, "not found" errors say so and suggest `bdg dom wait`.
+Cross-origin iframes and closed shadow roots are not searched (use `bdg eval --frame` for cross-origin iframes). While the page is still loading, "not found" errors say so and suggest `bdg dom wait`.
 
 ### Pages That Replace Built-ins
 
-Some pages (anti-bot scripts, old libraries like MooTools) replace browser built-ins such as `querySelectorAll` or `JSON.stringify`. `dom query`, `get`, `inspect`, `layout`, `audit`, `wait`, `form`, `a11y` and `screenshot` run in bdg's isolated world and are not affected. Actions run in the page's world: when the page replaced the selector search, they find the element in bdg's world and warn (`--json`: `replacedBuiltins`); when their script fails because of a replaced built-in, they exit **90** naming it. `dom eval`, `dom listeners` and `bdg cdp` run in the page's world.
+Some pages (anti-bot scripts, old libraries like MooTools) replace browser built-ins such as `querySelectorAll` or `JSON.stringify`. `dom query`, `get`, `inspect`, `layout`, `audit`, `wait`, `form`, `a11y` and `screenshot` run in bdg's isolated world and are not affected. Actions run in the page's world: when the page replaced the selector search, they find the element in bdg's world and warn (`--json`: `replacedBuiltins`); when their script fails because of a replaced built-in, they exit **90** naming it. `bdg eval`, `dom listeners` and `bdg cdp` run in the page's world.
 
 ### Indices
 
@@ -266,7 +266,7 @@ bdg dom query ".error" --json       # { selector, count, nodes: [{ index, nodeId
 bdg dom get "h1"                      # [Heading L1] "Login"
 bdg dom get 0                         # By index
 bdg dom get                           # No argument: the body
-bdg dom get ".nav-link" --index 2     # Third match (0-based; --nth is an alias)
+bdg dom get ".nav-link" --index 2     # Third match (0-based)
 bdg dom get "#content" --full         # All of the text (default: first 500 characters)
 bdg dom get "h1" --raw                # <h1>Login</h1>
 bdg dom get "button" --raw --all      # All matches
@@ -330,7 +330,7 @@ hints  none
 
 ```bash
 bdg dom audit                                # All checks
-bdg dom audit contrast --level AAA           # Text below WCAG AAA, weakest first
+bdg dom audit contrast --wcag AAA            # Text below WCAG AAA, weakest first
 bdg dom audit overflow                       # What scrolls sideways, cut-off text, scaled images
 bdg dom audit layers animations              # Fixed/sticky elements and running animations
 ```
@@ -393,10 +393,10 @@ bdg dom hover "nav .menu"                       # Hover menus, tooltips
 bdg dom hover --off                             # Move the mouse off the page (closes hover menus)
 
 # Keys
-bdg dom pressKey "#search" Enter
-bdg dom pressKey "input" ArrowDown --times 3
-bdg dom pressKey "textarea" a --modifiers ctrl  # Ctrl+A (shift, ctrl, alt, meta; aliases cmd, control, option)
-bdg dom pressKey "body" Escape
+bdg dom press-key "#search" Enter
+bdg dom press-key "input" ArrowDown --times 3
+bdg dom press-key "textarea" a --modifiers ctrl  # Ctrl+A (shift, ctrl, alt, meta; aliases cmd, control, option)
+bdg dom press-key "body" Escape
 
 # Submit
 bdg dom submit "#login-form"                    # Submit with the form's default button
@@ -412,18 +412,18 @@ bdg dom scroll --bottom                         # Or --top
 **Behavior:**
 - `dom fill` types text like a user (empties the field, then `Input.insertText`): the page gets trusted `beforeinput` and `input` events with `inputType`, `change` on blur, and Chrome applies `minlength`
 - Real mouse and keyboard input; `click`/`hover` fall back to DOM events with a warning when the element is covered or has no size
-- `click`, `fill`, `hover`, `pressKey` wait for the requests the action starts (150 ms idle, up to 2 s; `--no-wait` to skip); `scroll` waits for lazy-loaded content. For later results use `dom wait`
+- `click`, `fill`, `hover`, `press-key` wait for the requests the action starts (150 ms idle, up to 2 s; `--no-wait` to skip); `scroll` waits for lazy-loaded content. For later results use `dom wait`
 - Warnings for a selector matching several elements, a hidden/inert field, or a field behind a modal
 - Disabled, read-only fields and values the browser would not accept (bad color, out-of-range range value) exit 81
 - `submit` refuses a form with invalid fields or a disabled submit button (81)
 - `alert`/`confirm`/`prompt` dialogs are accepted automatically and listed in the result and in `bdg console`. `--dialog accept|dismiss` and `--prompt-text <text>` choose the answer for dialogs an action opens (`dom click "#delete" --dialog dismiss`); an accepted `prompt()` without `--prompt-text` gets the page's default value
-- A `click` on a submit button, or `pressKey Enter`, whose form fails browser validation prints `⚠ Submit blocked: email: Please include an '@' …` (JSON `submitBlocked`)
+- A `click` on a submit button, or `press-key Enter`, whose form fails browser validation prints `⚠ Submit blocked: email: Please include an '@' …` (JSON `submitBlocked`)
 - Secret values are masked in the output: password fields, `cc-*`/`one-time-code` autocomplete, and fields whose name, id, autocomplete or label text names a secret
 - A scroll that moved nothing warns why (`Nothing to scroll: the document is no taller than the viewport (993px)`)
 
 ### Action Results
 
-`click`, `fill`, `hover`, `pressKey`, `scroll` and `submit` report the element they hit, what changed on the page and the requests they started, so no follow-up `eval` is needed:
+`click`, `fill`, `hover`, `press-key`, `scroll` and `submit` report the element they hit, what changed on the page and the requests they started, so no follow-up `eval` is needed:
 
 ```text
 ✓ Element Clicked
@@ -456,7 +456,7 @@ Requests during the action (9):
 
 #### Page Still Changing
 
-`click` and `pressKey` say when the page was still changing as they returned: the status line ends `(page still changing)`, a note says what was pending and suggests `bdg dom wait <selector>`, and JSON has `settled: false` with `pending` (exit code stays 0):
+`click` and `press-key` say when the page was still changing as they returned: the status line ends `(page still changing)`, a note says what was pending and suggests `bdg dom wait <selector>`, and JSON has `settled: false` with `pending` (exit code stays 0):
 
 - `requests`: document, fetch/XHR and script requests the action started that are still running
 - `navigation`: a new page was still loading
@@ -517,16 +517,16 @@ Framework roots (one line per node; --all lists each listener):
 ### Evaluate JavaScript
 
 ```bash
-bdg eval "document.title"                       # Shortcut for: bdg dom eval
-bdg dom eval 'document.querySelector("h1").textContent'
-bdg dom eval 'await fetch("/api/me").then(r => r.status)'   # Top-level await works
-bdg dom eval "location.href" --json             # { result, type }
+bdg eval "document.title"                       # Run JavaScript in the page
+bdg eval 'document.querySelector("h1").textContent'
+bdg eval 'await fetch("/api/me").then(r => r.status)'   # Top-level await works
+bdg eval "location.href" --json             # { result, type }
 ```
 
 - Human output prints strings raw (`My Page`, not `"My Page"`); empty, `"undefined"` and JSON-like strings stay quoted. `--json` is unchanged
 - Works like the DevTools console: `const`, `let` and `class` stay local to the call (a later call can re-declare them); use `window.x = ...` to keep state between calls
 - Values JSON cannot represent are described (`NaN`, `123n`, `button#submit`, `Map(1) {...}`)
-- A script that throws exits **91** (so does page code that throws during `dom click`, `fill`, `submit`, `pressKey` or `scroll`); a script running over 20 s is terminated and exits **102** (the page stays usable)
+- A script that throws exits **91** (so does page code that throws during `dom click`, `fill`, `submit`, `press-key` or `scroll`); a script running over 20 s is terminated and exits **102** (the page stays usable)
 
 ### Iframes
 
@@ -535,7 +535,7 @@ bdg dom frames                                  # [0] http://localhost:8940/fram
                                                 # [1] http://127.0.0.1:8941/frame.html  #pay  cross-origin, out-of-process
 bdg eval --frame 1 'window.config'              # By index (main page is not listed)
 bdg eval --frame pay 'document.title'           # By name or id of the <iframe>
-bdg dom eval --frame 127.0.0.1 'location.href'  # By part of the URL
+bdg eval --frame 127.0.0.1 'location.href'  # By part of the URL
 ```
 
 `--frame` matches an index, a name/id, or part of the name, id or URL, and works for cross-origin iframes too. Several matching frames: exit 81 (they are listed); no match: exit 83. The `Frame:` line goes to stderr, so stdout pipes into `jq`.
@@ -571,7 +571,7 @@ bdg dom a11y describe "button[type=submit]"     # Or an index
 bdg dom a11y "Sign in"                          # Quick search by accessible name
 ```
 
-All a11y matches are indexed, even those not listed (`... and 213 more`), and work with `click`, `fill`, `hover`, `pressKey`, `scroll`, `submit`, `layout` and `get`.
+All a11y matches are indexed, even those not listed (`... and 213 more`), and work with `click`, `fill`, `hover`, `press-key`, `scroll`, `submit`, `layout` and `get`.
 
 ---
 
@@ -620,8 +620,8 @@ bdg network headers                             # Main document request
 bdg network headers <requestId>                 # A specific request
 bdg network headers --header content-security-policy
 bdg network document                            # Main document (same as headers without id)
-bdg network getCookies                          # Cookies of the current page
-bdg network getCookies --url https://api.example.com
+bdg network cookies                          # Cookies of the current page
+bdg network cookies --url https://api.example.com
 ```
 
 `details network`, `network headers` and `network document` mask credentials as `••••` by default (cookie and `Authorization` values, API key/CSRF headers, URL and body tokens); a last line says so (`masked: true` in JSON). `--include-sensitive` shows them with a warning. `network getCookies` is not masked.
@@ -635,7 +635,7 @@ bdg network getCookies --url https://api.example.com
 ```bash
 bdg console                         # Current page: errors and warnings, deduplicated
 bdg console --list                  # All messages, chronological (-l)
-bdg console --history               # All page loads, not just the current one (-H)
+bdg console --page all              # All page loads, not just the current one
 bdg console --level error           # error, warning, info (includes log), debug
 bdg console --last 3                # The last 3 messages (summary: the newest 3 distinct errors and warnings)
 bdg console --follow                # Stream new messages (-f)
@@ -658,12 +658,12 @@ bdg peek --network                  # Network only (-n); --console (-c) for cons
 bdg peek --type XHR,Fetch           # Resource types
 bdg peek --verbose                  # Full URLs
 bdg peek --follow                   # Live view, refreshed every second (--interval <ms>)
-bdg details network <requestId>     # Headers, timing, body (WebSocket messages too)
-bdg details network <id> --body     # Only the response body, whole and raw (pipe it: | jq .)
-bdg details network <id> --no-body  # Headers and timing only
-bdg details network <id> --body-max 2000   # Cut the body at 2000 characters (0 = whole)
-bdg details network <id> --include-sensitive   # Credentials as captured (masked as •••• by default)
-bdg details console <index>         # Message with arguments and stack
+bdg network details <requestId>     # Headers, timing, body (WebSocket messages too)
+bdg network details <id> --body     # Only the response body, whole and raw (pipe it: | jq .)
+bdg network details <id> --no-body  # Headers and timing only
+bdg network details <id> --body-max 2000   # Cut the body at 2000 characters (0 = whole)
+bdg network details <id> --include-sensitive   # Credentials as captured (masked as •••• by default)
+bdg console details <index>         # Message with arguments and stack
 ```
 
 The body is cut at 20000 characters by default, in text and `--json` (`bodyTruncated: true`, `bodyLength`); `--body` or `--body-max 0` gives it whole. `peek` marks entries of earlier page loads `(previous page)`.
@@ -676,7 +676,7 @@ A body bdg did not capture comes with the reason (`bodyNotCaptured` / `requestBo
 - exit 130 on Ctrl-C and 143 on SIGTERM;
 - with `--json`, print one compact envelope per line (NDJSON), and one error line per failed refresh.
 
-`bdg tail` is deprecated since v0.12.0: use `bdg peek --follow`. `peek --dom` was removed in v0.8.0: use `bdg dom a11y tree` or `bdg dom query` for page structure.
+Old command and flag names (`bdg tail`, `bdg details …`, `-t/--timeout`, …) still work in 0.20.0 with a warning and stop working in 1.0; see [What's New in 0.20.0](Home#whats-new-in-0200) for the list. `peek --dom` was removed in v0.8.0: use `bdg dom a11y tree` or `bdg dom query` for page structure.
 
 ---
 

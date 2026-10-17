@@ -69,12 +69,12 @@ bdg dom frames               # Iframes for eval --frame
 bdg dom fill 0 "value"                    # Fill (selects, checkboxes, files too)
 bdg dom click 'button:has-text("Save")'   # Click (--double, --right)
 bdg dom hover "nav .menu"                 # Hover
-bdg dom pressKey "#search" Enter          # Keys (--times, --modifiers)
+bdg dom press-key "#search" Enter          # Keys (--times, --modifiers)
 bdg dom submit "#login" --wait-navigation # Submit a form
 bdg dom scroll --bottom                   # Scroll (selector, --down N, --top)
 ```
 
-Results include `Page:` (navigation), `New text:` (messages that appeared), the requests started, `Download:` (files saved to `<session dir>/downloads/`), and warnings such as `no visible effect observed`, `(page still changing)` after `click`/`pressKey`, or a value mismatch after `fill`.
+Results include `Page:` (navigation), `New text:` (messages that appeared), the requests started, `Download:` (files saved to `<session dir>/downloads/`), and warnings such as `no visible effect observed`, `(page still changing)` after `click`/`press-key`, or a value mismatch after `fill`.
 
 ### Waiting
 ```bash
@@ -96,7 +96,7 @@ bdg dom wait --load                       # Page loaded (default --timeout 10000
 
 ### JavaScript
 ```bash
-bdg eval "document.title"                 # Shortcut for bdg dom eval
+bdg eval "document.title"                 # Run JavaScript in the page
 bdg eval --frame 1 "location.href"        # In an iframe (index, name/id, URL part)
 ```
 
@@ -113,12 +113,12 @@ bdg dom screenshot shots/ --follow --limit 5   # Sequence of frames
 ### Monitoring
 ```bash
 bdg peek                     # Quick snapshot (network + console)
-bdg peek --follow            # Live view (bdg tail is deprecated)
+bdg peek --follow            # Live view
 bdg console                  # Errors/warnings, current page
 bdg console --follow         # Stream console
 bdg network list --follow    # Stream requests
-bdg details network <id>     # Full request/response (credentials masked; --include-sensitive, --body, --no-body, --body-max)
-bdg details console <index>  # Full message with stack
+bdg network details <id>     # Full request/response (credentials masked; --include-sensitive, --body, --no-body, --body-max)
+bdg console details <index>  # Full message with stack
 ```
 
 ### Network
@@ -130,7 +130,7 @@ bdg network list --sort size --last 5 --page current   # Heaviest of this page
 bdg network har out.har                           # Export HAR
 bdg network har - | jq '.log.entries | length'    # HAR to stdout
 bdg network headers --header content-security-policy
-bdg network getCookies
+bdg network cookies
 ```
 
 ### Filter Syntax

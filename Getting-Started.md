@@ -57,10 +57,10 @@ Useful start options:
 
 ```bash
 bdg localhost:3000 --port 9223                      # Chrome debugging port
-bdg localhost:3000 --timeout 600                    # Stop 600 s after the page has loaded
+bdg localhost:3000 --stop-after 600                 # Stop 600 s after the page has loaded
 bdg https://localhost:5173 --chrome-flags="--ignore-certificate-errors"
 bdg localhost:3000 --user-data-dir ~/.bdg-profile   # Keep cookies/storage between sessions
-bdg localhost:3000 --all                            # Record tracking domains and all bodies
+bdg localhost:3000 --capture-all                    # Record tracking domains and all bodies
 bdg localhost:3000 --viewport 1280x800              # Exact viewport for the whole session
 bdg localhost:3000 --color-scheme dark              # Emulate prefers-color-scheme
 bdg localhost:3000 --session agent-1                # Named session (own Chrome and port)
@@ -155,7 +155,7 @@ bdg cleanup --session a1 --purge   # Also delete a named session's directory
 
 If the document is still loading after that wait, the command still succeeds but warns (`⚠ The page is still loading (document.readyState: loading); waiting on: …`); use `bdg dom wait --load` or `bdg dom wait <selector>`.
 
-`page ...` commands accept `--no-wait` to return at once. Interaction commands (`dom click`, `fill`, `hover`, `pressKey`, `scroll`) wait for the requests the action starts (up to 2 s); they accept `--no-wait` too. For results a page shows later (timers, spinners), use `bdg dom wait`.
+`page ...` commands accept `--no-wait` to return at once. Interaction commands (`dom click`, `fill`, `hover`, `press-key`, `scroll`) wait for the requests the action starts (up to 2 s); they accept `--no-wait` too. For results a page shows later (timers, spinners), use `bdg dom wait`.
 
 ## Session Files
 

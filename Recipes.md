@@ -7,12 +7,12 @@ Common workflows and automation patterns.
 **Prefer high-level commands** when available:
 - `bdg eval` instead of `bdg cdp Runtime.evaluate`
 - `bdg page navigate` instead of `bdg cdp Page.navigate`
-- `bdg network getCookies` instead of `bdg cdp Network.getCookies`
+- `bdg network cookies` instead of `bdg cdp Network.getCookies`
 - `bdg dom ...` commands for interaction: they wait, hit-test and explain failures
 
 **Use `--json`** when piping to `jq`. Every JSON output is an envelope, so results are under `.data`.
 
-**Automatic waiting**: `page` commands wait for the page to load; `dom click`, `fill`, `hover` and `pressKey` wait for the requests they start. For anything shown later, use `bdg dom wait` - no `sleep` needed.
+**Automatic waiting**: `page` commands wait for the page to load; `dom click`, `fill`, `hover` and `press-key` wait for the requests they start. For anything shown later, use `bdg dom wait` - no `sleep` needed.
 
 **Read the action result**: actions report `Page:` (navigation), `New text:` (messages that appeared) and the requests they started, so a follow-up `eval` is rarely needed.
 
@@ -85,7 +85,7 @@ bdg dom fill "#docs" "./a.pdf,./b.pdf"      # Several files
 ```bash
 bdg https://example.com
 bdg dom fill "#search" "query"
-bdg dom pressKey "#search" Enter
+bdg dom press-key "#search" Enter
 bdg dom query ".result-item:visible" --json | jq '.data.count'
 ```
 
@@ -190,7 +190,7 @@ Closed shadow roots cannot be reached.
 bdg console --follow --level error &     # Stream errors in the background
 bdg dom click 'button:has-text("Checkout")'
 kill %1
-bdg details console 3                    # Full message with stack
+bdg console details 3                    # Full message with stack
 ```
 
 ## Network Analysis
@@ -236,7 +236,7 @@ bdg network headers --header x-frame-options
 
 ```bash
 bdg network list --filter "method:POST"
-bdg details network <requestId>             # Headers, timing, body; WebSocket messages
+bdg network details <requestId>             # Headers, timing, body; WebSocket messages
 ```
 
 ## Accessibility Testing
@@ -334,8 +334,8 @@ bdg eval 'document.querySelector("meta[name=description]")?.content'
 ## Cookies and Storage
 
 ```bash
-bdg network getCookies
-bdg network getCookies --json | jq '.data'
+bdg network cookies
+bdg network cookies --json | jq '.data'
 bdg cdp Network.getCookies --json | jq '.data.result.cookies[] | select(.httpOnly)'
 bdg cdp Network.clearBrowserCookies
 bdg eval 'Object.keys(localStorage)'
@@ -353,7 +353,7 @@ bdg eval "localStorage.getItem('access_token')"          # Token kept in localSt
 Log in once in the browser, then call the API with its cookies (`HttpOnly` ones included):
 
 ```bash
-COOKIES=$(bdg network getCookies --json | jq -r '[.data[] | "\(.name)=\(.value)"] | join("; ")')
+COOKIES=$(bdg network cookies --json | jq -r '[.data[] | "\(.name)=\(.value)"] | join("; ")')
 curl -H "Cookie: $COOKIES" localhost:3000/api/me
 ```
 
@@ -410,7 +410,7 @@ done
 ### Auto-Stop After a Time Limit
 
 ```bash
-bdg https://example.com --timeout 300     # Stops 5 minutes after the page has loaded
+bdg https://example.com --stop-after 300  # Stops 5 minutes after the page has loaded
 bdg status --json | jq -r '.data.autoStopAt'
 ```
 

@@ -98,10 +98,10 @@ Every command that accepts `--json` (`-j`) prints exactly **one** envelope to st
 - Usage errors (unknown option, missing argument) are envelopes too, with exit 81
 - Follow modes (`console -f --json`, `network list -f --json`, `peek -f --json`) print one compact envelope per line (NDJSON), and one error line per failed refresh. They stop with exit 83 when the session ends, 130 on Ctrl-C, 143 on SIGTERM
 - Piped `--json` output is one line per envelope (a terminal gets it indented)
-- Long values (`dom get --raw`, `dom eval`, console text) are cut at 20,000 chars (console: 10,000 in JSON) with `truncatedFrom`; `dom eval --json` lists 100 array elements (`count`/`omitted`) and turns a larger result into a JSON-text prefix (a string `result` with `truncatedFrom`); `--full` returns them whole
+- Long values (`dom get --raw`, `bdg eval`, console text) are cut at 20,000 chars (console: 10,000 in JSON) with `truncatedFrom`; `dom eval --json` lists 100 array elements (`count`/`omitted`) and turns a larger result into a JSON-text prefix (a string `result` with `truncatedFrom`); `--full` returns them whole
 - `--json` may come before or after the subcommand (`bdg --json peek` = `bdg peek --json`)
 
-Common paths: `.data.nodes` (`dom query`, `a11y tree`), `.data.requests` (`network list`), `.data.network` / `.data.console` (`peek`), `.data.result` (`dom eval`, `cdp`).
+Common paths: `.data.nodes` (`dom query`, `a11y tree`), `.data.requests` (`network list`), `.data.network` / `.data.console` (`peek`), `.data.result` (`bdg eval`, `cdp`).
 
 ## Exit Codes
 
@@ -121,7 +121,7 @@ Common paths: `.data.nodes` (`dom query`, `a11y tree`), `.data.requests` (`netwo
 | 88 | NO_FORMS_FOUND | No forms on the page |
 | 89 | FORM_IN_IFRAME | Form is inside an iframe |
 | 90 | RESOURCE_CONFLICT | Conflicts with the current state (e.g. start cancelled by `bdg stop`, or the page replaced a built-in an action's script uses) |
-| 91 | SCRIPT_ERROR | The script given to `dom eval` threw, or the page's own code threw during an action |
+| 91 | SCRIPT_ERROR | The script given to `bdg eval` threw, or the page's own code threw during an action |
 | **100-119** | **Software errors** | **External or internal failure; may retry** |
 | 100 | CHROME_LAUNCH_FAILURE | Chrome failed to launch (also: port in use) |
 | 101 | CDP_CONNECTION_FAILURE | Could not connect to Chrome |
@@ -165,7 +165,7 @@ Errors carry a `suggestion` (JSON) or a second line (human output) with the next
 | `dom wait` timed out on hidden matches | 102 | `The matches are hidden; see why with bdg dom layout 'div#finish'` |
 | Element not found while the page loads | 83 | Suggests `bdg dom wait` |
 | Page crashed (renderer gone) | 107 | `Load it again with: bdg page reload (or start a new session: bdg <url>)` |
-| Action script broken by the page's replaced built-ins | 90 | Names the replaced built-ins; try `bdg dom eval` |
+| Action script broken by the page's replaced built-ins | 90 | Names the replaced built-ins; try `bdg eval` |
 
 Successful human output often ends with **Next steps** (e.g. `bdg dom get 0 --raw` after a query). These are meant to be copy-pasted.
 
