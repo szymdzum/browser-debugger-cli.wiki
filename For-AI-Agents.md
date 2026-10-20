@@ -110,17 +110,17 @@ Common paths: `.data.nodes` (`dom query`, `a11y tree`), `.data.requests` (`netwo
 | 0 | SUCCESS | Operation completed |
 | 1 | GENERIC_FAILURE | Unspecified failure |
 | **80-99** | **User errors** | **Fix the input or state; retrying unchanged won't help** |
-| 80 | INVALID_URL | Invalid or unreachable URL |
+| 80 | INVALID_URL | Invalid or unreachable URL; a load or an action's navigation that ends on Chrome's error page |
 | 81 | INVALID_ARGUMENTS | Bad arguments, options or values |
 | 82 | PERMISSION_DENIED | Insufficient permissions, or the "Allow remote debugging?" prompt was declined (`bdg attach`, `--chrome-ws-url`) |
 | 83 | RESOURCE_NOT_FOUND | No session, no matching element, unknown id |
 | 84 | RESOURCE_ALREADY_EXISTS | A session is already running |
-| 85 | RESOURCE_BUSY | Session still starting or shutting down |
+| 85 | RESOURCE_BUSY | Session still starting or shutting down; `bdg eval` on a page paused in the debugger |
 | 86 | DAEMON_ALREADY_RUNNING | Daemon already running |
 | 87 | STALE_CACHE | Index points at an element that is gone: re-run the query |
 | 88 | NO_FORMS_FOUND | No forms on the page |
 | 89 | FORM_IN_IFRAME | Form is inside an iframe |
-| 90 | RESOURCE_CONFLICT | Conflicts with the current state (e.g. start cancelled by `bdg stop`, or the page replaced a built-in an action's script uses) |
+| 90 | RESOURCE_CONFLICT | Conflicts with the current state (e.g. start cancelled by `bdg stop`, the page replaced a built-in an action's script uses, or `dom fill` whose value the page did not keep) |
 | 91 | SCRIPT_ERROR | The script given to `bdg eval` threw, or the page's own code threw during an action |
 | **100-119** | **Software errors** | **External or internal failure; may retry** |
 | 100 | CHROME_LAUNCH_FAILURE | Chrome failed to launch (also: port in use) |

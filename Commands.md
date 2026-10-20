@@ -68,9 +68,12 @@ bdg attach checkout                 # Attach to the tab whose URL or title conta
 bdg attach 2                        # A number is always an index from the list
 bdg attach --user-data-dir <dir>    # Another Chromium profile (Canary, Edge, Brave)
 bdg attach 0 --stop-after 600       # Auto-stop the session after 600 s
+bdg attach 0 --dialog accept        # Accept JavaScript dialogs (attach default: dismiss)
 ```
 
 Enable `chrome://inspect/#remote-debugging` in Chrome once; bdg then finds it through `DevToolsActivePort` of the default profile (`--user-data-dir <dir>` reads another profile, `--chrome-ws-url <port | http://host:port | ws://...>` gives the endpoint). Without `tab` it only lists the tabs (JSON `data.tabs: [{ index, targetId, title, url }]`). With `tab` it starts a session on that tab, never reloads or navigates it, replays console messages, exceptions and Log entries from before the attach, and reports downloads (JSON `data.attached: true`). `bdg stop` only detaches; the tab and Chrome keep running. Earlier network requests are not available.
+
+An attach session dismisses JavaScript dialogs by default (your real browser: an accepted `confirm()` could submit real data); `--dialog accept|dismiss` changes it, and an action's own `--dialog` still wins. A tab already on Chrome's error page attaches with `⚠ Page failed to load` (`data.failedLoad`).
 
 Exit codes: 83 no tab matches (the tab list is shown) or the `DevToolsActivePort` file is missing, garbled or stale, 81 several tabs match, 82 the "Allow remote debugging?" prompt was declined, 102 it was not answered in time.
 
@@ -172,7 +175,7 @@ bdg page emulate --mobile                    # A phone (390x844 unless --viewpor
 ```
 
 - Reports the document's HTTP status and warns on 4xx/5xx (`⚠ The page responded with HTTP 404`)
-- Unreachable URL: exit 80. `page back` with no history entry: exit 81
+- A URL that ends on Chrome's error page (refused, DNS, TLS, redirect loop, …): exit 80 `Could not load <url>: net::…`; `page reload` and `dom wait --load` too. A certificate warning page: exit 0 with `⚠`. `page back` with no history entry: exit 81
 - A page still loading after the wait gets the same `⚠ The page is still loading …` warning and `data.loading` as `bdg <url>`
 - `page tabs`, `page switch`, `page close` manage the browser's tabs (see [Tabs and popups](#tabs-and-popups))
 - `page emulate` applies like `--viewport`/`--color-scheme`/`--mobile` at start, without a reload. Screenshots and `bdg status` follow it.
@@ -333,10 +336,12 @@ bdg dom audit                                # All checks
 bdg dom audit contrast --wcag AAA            # Text below WCAG AAA, weakest first
 bdg dom audit overflow                       # What scrolls sideways, cut-off text, scaled images
 bdg dom audit layers animations              # Fixed/sticky elements and running animations
+bdg dom audit a11y                           # Alt text, control names, heading order, landmarks, ids, ARIA references
 ```
 
 - Contrast is composited like `dom inspect`; `--limit <n>` sets findings per check (default 20)
 - Follow up on a finding with `bdg dom inspect <element>` (e.g. `--why color`)
+- `a11y` reads the computed accessibility tree (the page, same-origin frames, open shadow roots); each finding's element works with `bdg dom a11y describe`. It is part of the default run (`--json` `data.a11y`)
 
 ### Search Stylesheets
 
@@ -526,6 +531,7 @@ bdg eval "location.href" --json             # { result, type }
 - Human output prints strings raw (`My Page`, not `"My Page"`); empty, `"undefined"` and JSON-like strings stay quoted. `--json` is unchanged
 - Works like the DevTools console: `const`, `let` and `class` stay local to the call (a later call can re-declare them); use `window.x = ...` to keep state between calls
 - Values JSON cannot represent are described (`NaN`, `123n`, `button#submit`, `Map(1) {...}`)
+- On a page paused in the debugger (a breakpoint or `debugger;` with the Debugger domain on): exit **85** `The page is paused in the debugger`, resume with `bdg cdp Debugger.resume`
 - A script that throws exits **91** (so does page code that throws during `dom click`, `fill`, `submit`, `press-key` or `scroll`); a script running over 20 s is terminated and exits **102** (the page stays usable)
 
 ### Iframes
@@ -592,6 +598,7 @@ bdg network list --follow                       # Stream new requests
 bdg network list --page current                 # Only the loaded page's requests (default for errors, failed, slow)
 bdg network list --preset errors --page all     # Include earlier pages
 bdg network list --sort size --last 5           # 5 heaviest (--sort duration, --sort start)
+bdg network list --sort duration --last 5       # 5 slowest; a request still pending ranks by its time so far (PND ≥25.0s)
 bdg network list --include-sensitive            # URL tokens as captured (masked as •••• by default)
 bdg network list --verbose                      # Full URLs
 bdg network list --json                         # { requests, totalCount, filteredCount }
@@ -629,6 +636,24 @@ bdg network cookies --url https://api.example.com
 
 ---
 
+## Debug Commands
+
+### Logpoints: values at a source line
+
+```bash
+bdg debug log app.js:8 total discount "cart.items.length"   # lp1; each expression is its own argument
+bdg dom click "#checkout"        # ... logpoint lp1 app.js:8: total=25 discount=0.5 cart.items.length=2
+bdg debug log src/cart.ts:7 total   # Original file and line of a source-mapped bundle
+bdg debug log app.js:8 total --if "total > 100" --max 5
+bdg debug hits                   # Every stored hit (--json: structured values)
+bdg debug list                   # id, place, state, expressions, hits, errors
+bdg debug clear [id]             # One logpoint, or all
+```
+
+- Lines and columns are 1-based; `file` is the end of a script URL. A file no loaded script matches yet is `pending` and binds when the script loads.
+- `dom click`, `fill` and `press-key` list the logpoints that ran during the action. Values are those before the line runs; an expression that throws is reported, the page is unaffected.
+- The page is never paused: while a logpoint exists, `debugger;` statements are skipped. At most 10 logpoints per session.
+
 ## Console
 
 ```bash
@@ -660,6 +685,7 @@ bdg peek --follow                   # Live view, refreshed every second (--inter
 bdg network details <requestId>     # Headers, timing, body (WebSocket messages too)
 bdg network details <id> --body     # Only the response body, whole and raw (pipe it: | jq .)
 bdg network details <id> --no-body  # Headers and timing only
+                                    # Timing: queued · dns · connect · tls · send · wait · download, and the dominant phase
 bdg network details <id> --body-max 2000   # Cut the body at 2000 characters (0 = whole)
 bdg network details <id> --include-sensitive   # Credentials as captured (masked as •••• by default)
 bdg console details <index>         # Message with arguments and stack
@@ -675,7 +701,7 @@ A body bdg did not capture comes with the reason (`bodyNotCaptured` / `requestBo
 - exit 130 on Ctrl-C and 143 on SIGTERM;
 - with `--json`, print one compact envelope per line (NDJSON), and one error line per failed refresh.
 
-Old command and flag names (`bdg tail`, `bdg details …`, `-t/--timeout`, …) still work in 0.20.0 with a warning and stop working in 1.0; see [What's New in 0.20.0](Home#whats-new-in-0200) for the list. `peek --dom` was removed in v0.8.0: use `bdg dom a11y tree` or `bdg dom query` for page structure.
+Old command and flag names (`bdg tail`, `bdg details …`, `-t/--timeout`, …) still work in 0.21.0 with a warning and stop working in 1.0; see [What's New in 0.20.0](Home#whats-new-in-0200) for the list. `peek --dom` was removed in v0.8.0: use `bdg dom a11y tree` or `bdg dom query` for page structure.
 
 ---
 

@@ -2,7 +2,7 @@
 
 Chrome DevTools Protocol in your terminal. **Designed for AI agents** and developers who want direct browser control without framework overhead.
 
-> Current release: **v0.20.0**, the last 0.x ([release notes](https://github.com/szymdzum/browser-debugger-cli/releases/tag/v0.20.0), [changelog](https://github.com/szymdzum/browser-debugger-cli/blob/main/CHANGELOG.md)). See [What's New in 0.20.0](#whats-new-in-0200) below.
+> Current release: **v0.21.0** ([release notes](https://github.com/szymdzum/browser-debugger-cli/releases/tag/v0.21.0), [changelog](https://github.com/szymdzum/browser-debugger-cli/blob/main/CHANGELOG.md)). See [What's New in 0.21.0](#whats-new-in-0210) below.
 
 ## Quick Navigation
 
@@ -15,6 +15,27 @@ Chrome DevTools Protocol in your terminal. **Designed for AI agents** and develo
 | **[Quick Reference](Quick-Reference)** | Fast lookup: commands, filters, exit codes, quick fixes |
 | **[Architecture](Architecture)** | How bdg works: daemon, IPC, session lifecycle |
 | **[Troubleshooting](Troubleshooting)** | Common errors and how to fix them |
+
+## What's New in 0.21.0
+
+0.21.0 removes a class of false successes and adds logpoints, an accessibility audit and request timing phases. Full notes: [GitHub release v0.21.0](https://github.com/szymdzum/browser-debugger-cli/releases/tag/v0.21.0).
+
+- **`bdg debug`: logpoints.** `bdg debug log app.js:8 total discount` logs values at a source line without pausing the page; hits appear in action reports and `bdg debug hits`. Works on source-mapped bundles (`src/cart.ts:7`). See [Commands](Commands#debug-commands).
+- **`bdg dom audit a11y`**: image alt text, control names, heading order, landmarks, duplicate ids and broken ARIA references, from the computed accessibility tree. Part of the default `bdg dom audit` run.
+- **Timing phases in `network details`**: queued, dns, connect, tls, send, wait, download, and which one dominated (`timingBreakdown` in `--json`).
+- **`bdg attach --dialog accept|dismiss`.**
+
+Changed behaviour (check scripts that read exit codes):
+
+- **A load that ends on Chrome's error page exits 80**: `bdg <url>`, `page navigate`, `page reload`, `dom wait --load` (`Could not load <url>: net::…`). `attach` to such a tab warns and exits 0; a certificate warning page exits 0 with `⚠`.
+- **An action whose navigation fails exits 80** (`dom click`, `submit`, `press-key`, …): `⚠ … (navigation failed: net::…)`, `--json` `navigationFailed: { url, errorText }`. A page that answers but never finishes is a `⚠ still loading`, exit 0.
+- **`dom fill` exits 90** when the page doesn't keep the value (`valueMismatch`); a number in a formatted field matches (`8` → `$8.00`).
+- **`bdg eval` on a page paused in the debugger exits 85** and says how to resume (`bdg cdp Debugger.resume`), instead of 102.
+- **`bdg attach` dismisses JavaScript dialogs by default** (`bdg <url>` still accepts).
+- **`network list --sort duration` and `--preset slow` include a request still pending**, ranked by its elapsed time (`PND ≥25.0s`; `--json` `pending`, `elapsedMs`).
+- **HAR** `timings.blocked` and `time` include Chrome's queue time.
+
+The 1.0 renames from 0.20.0 below are unchanged: old spellings still work with a warning.
 
 ## What's New in 0.20.0
 
