@@ -74,7 +74,7 @@ bdg dom submit "#login" --wait-navigation # Submit a form
 bdg dom scroll --bottom                   # Scroll (selector, --down N, --top)
 ```
 
-Results include `Page:` (navigation), `New text:` (messages that appeared), the requests started, `Download:` (files saved to `<session dir>/downloads/`), and warnings such as `no visible effect observed`, `(page still changing)` after `click`/`press-key`, or a value mismatch after `fill`.
+Results include `Page:` (navigation), `New text:` (messages that appeared), the requests started, `Download:` (files saved to `<session dir>/downloads/`), and warnings such as `nothing observed`, `(page still changing)` after `click`/`press-key`, or a value mismatch after `fill`.
 
 ### Waiting
 ```bash
@@ -233,7 +233,7 @@ Command fails?
 | "The page crashed" (exit 107) | `bdg page reload` |
 | "No nodes found matching" | Broaden the selector, add `:visible`, check iframes with `bdg dom frames` |
 | "The element at index N is no longer in the page" | Re-run `bdg dom query` |
-| Click "does nothing" / `no visible effect observed` | `bdg dom listeners <selector>`, `bdg dom layout <selector>` |
+| Click "does nothing" / `nothing observed` | `bdg dom listeners <selector>`, `bdg dom layout <selector>` |
 | Element appears later | `bdg dom wait <selector> --visible` instead of `sleep` |
 | "The page is still loading" warning | `bdg dom wait --load` |
 | Element in a cross-origin iframe | `bdg eval --frame <frame> '...'` |

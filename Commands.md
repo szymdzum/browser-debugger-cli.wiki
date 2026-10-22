@@ -454,7 +454,7 @@ Requests during the action (9):
 
 `Page:` and `New text:` are left out when nothing changed. Warnings replace the `✓`:
 
-- **No visible effect**: a `click` or `submit` with no DOM change, request or navigation (checked again after 300 ms) prints `⚠ Element Clicked (no visible effect observed: no DOM change, requests or navigation within 300 ms)` (`effect: "none"`, still exit 0)
+- **No visible effect**: a `click` or `submit` with no DOM change, request or navigation (checked again after 300 ms) prints `⚠ Element Clicked (nothing observed within about half a second: no DOM change, requests or navigation; later results are not watched: look with bdg dom query, bdg peek or bdg dom screenshot)` (`effect: "none"`, still exit 0)
 - **Submit blocked**: `⚠ Submit blocked: city: Please fill in this field.` when the browser's validation stops the submit a click or key started
 - **Value mismatch**: `dom fill` reads the value back; if the page rejected or moved it, it warns `The field's value is "" after filling (expected "Lovelace"); the page may have rejected or moved the input`, adding `the value appeared in input#first-name instead` when another field got it (`valueMismatch: { expected, actual, movedTo? }`, still exit 0)
 - **Other warnings** (covered element clicked with DOM events, click not received) start the output with `⚠ Element Clicked (with warnings)`

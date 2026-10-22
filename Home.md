@@ -2,7 +2,7 @@
 
 Chrome DevTools Protocol in your terminal. **Designed for AI agents** and developers who want direct browser control without framework overhead.
 
-> Current release: **v0.21.0** ([release notes](https://github.com/szymdzum/browser-debugger-cli/releases/tag/v0.21.0), [changelog](https://github.com/szymdzum/browser-debugger-cli/blob/main/CHANGELOG.md)). See [What's New in 0.21.0](#whats-new-in-0210) below.
+> Current release: **v0.22.0** ([release notes](https://github.com/szymdzum/browser-debugger-cli/releases/tag/v0.22.0), [changelog](https://github.com/szymdzum/browser-debugger-cli/blob/main/CHANGELOG.md)). See [What's New in 0.22.0](#whats-new-in-0220) below.
 
 ## Quick Navigation
 
@@ -15,6 +15,14 @@ Chrome DevTools Protocol in your terminal. **Designed for AI agents** and develo
 | **[Quick Reference](Quick-Reference)** | Fast lookup: commands, filters, exit codes, quick fixes |
 | **[Architecture](Architecture)** | How bdg works: daemon, IPC, session lifecycle |
 | **[Troubleshooting](Troubleshooting)** | Common errors and how to fix them |
+
+## What's New in 0.22.0
+
+0.22.0 fixes three false verdicts found by a red-team round of agents. Full notes: [GitHub release v0.22.0](https://github.com/szymdzum/browser-debugger-cli/releases/tag/v0.22.0).
+
+- **A redirect to an app or script URL fails the navigation.** When a server redirects to `myapp://…`, `javascript:` or `view-source:`, `bdg <url>`, `page navigate`, `page reload`, `dom click` on a link and `dom submit` exit 80 with `Could not load <url> (redirected to <target>): net::ERR_ABORTED` instead of `✓ Navigated` on the old page.
+- **`dom fill` checks the value again after 2 s.** A value the page puts back (its old value, or a blank) exits 90 like an immediate mismatch. A value the page formats later passes with `Page shows: <value>` (`data.pageValue`). A fill now takes about 2 s; `--no-wait` skips the late check.
+- **No "nothing observed" after a click that changed a control or a same-origin iframe.** The verdict for a click with no seen effect now reads `nothing observed within about half a second … later results are not watched` and points to `bdg dom query`, `bdg peek` or `bdg dom screenshot`; `--json` `effect: "none"` is unchanged.
 
 ## What's New in 0.21.0
 

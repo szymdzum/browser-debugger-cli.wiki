@@ -176,7 +176,7 @@ bdg dom click 0
 
 ### Click or fill seems to do nothing
 
-1. Read the result: `Page:` and `New text:` show what changed. `⚠ Element Clicked (no visible effect observed: …)` means no DOM change, request or navigation followed
+1. Read the result: `Page:` and `New text:` show what changed. `⚠ Element Clicked (nothing observed within about half a second: …)` means bdg saw no DOM change, request, navigation or control change; a later result is not watched
 2. Covered or zero-size elements are clicked with DOM events instead of the mouse, with a warning; `bdg dom layout "<selector>"` shows what covers it or whether it is off-screen
 3. After `fill`, a `valueMismatch` warning (`The field's value is "" after filling (expected "…")`, maybe `the value appeared in input#… instead`) means the page rejected or moved the value
 4. The result may come later (timer, animation): `bdg dom wait "<selector>" --visible`

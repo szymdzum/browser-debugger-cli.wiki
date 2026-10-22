@@ -12,7 +12,7 @@ bdg https://shop.example --viewport 1280x800                    # Fixed viewport
 bdg dom a11y query 'role=button name=Accept all'                # Consent dialog first (also in a same-site iframe)
 bdg dom click 0                                                 # a11y indices work with click/fill/layout/get
 bdg dom form                                                    # Dialog forms first; numbered fields
-bdg dom fill 0 "user@example.com"                               # Fill by form index; watch for a value-mismatch warning
+bdg dom fill 0 "user@example.com"                               # Fill by form index; exit 90 if the page doesn't keep the value (checked again after 2 s)
 bdg dom click 2                                                 # The (primary) button; result shows Page: and New text:
 bdg dom wait ".order-summary" --visible                         # Results shown later: no sleep
 bdg dom layout ".checkout"                                      # Visible? Covered? Below the fold?
@@ -22,7 +22,7 @@ bdg dom audit                                                   # Page-wide: con
 
 1. **`dom layout` instead of screenshots**: it answers "where is it, can a user see it, what covers it, how far to scroll" as text. Take a screenshot only for truly visual questions. **`dom inspect`** answers "what does it look like and why": styles, contrast, hints at CSS that has no effect, and `--why <property>` for the rule that wins
 2. **`dom wait` instead of `sleep`**: `--visible`, `--text`, `--gone`, `--load`; a timeout (102) says what the page showed last
-3. **Read the action's effect instead of a follow-up `eval`**: `Page: navigated to …`, `New text: "…"`, the request list, `⚠ … (no visible effect observed …)` and the `valueMismatch` / `movedTo` warning of `dom fill` tell you whether it worked; `(page still changing)` (JSON `settled: false`, `pending`) means wait with `dom wait`, and `Download:` lines name the file in `<session dir>/downloads/` (see [Action Results](Commands#action-results))
+3. **Read the action's effect instead of a follow-up `eval`**: `Page: navigated to …`, `New text: "…"`, the request list, `⚠ … (nothing observed within about half a second …)` (later results are not watched: look with `dom query` or `peek`), the `valueMismatch` error (exit 90, also for a value the page puts back within 2 s) and the `Page shows:` line of `dom fill` (the page formatted the value) tell you whether it worked; `(page still changing)` (JSON `settled: false`, `pending`) means wait with `dom wait`, and `Download:` lines name the file in `<session dir>/downloads/` (see [Action Results](Commands#action-results))
 4. **`dom form` indices**: fill and click by the numbers it prints; it lists forms in an open dialog first and says `READY to submit` or what is still empty
 5. **a11y queries for consent and modal dialogs**: `bdg dom a11y query 'role=button name=Accept all'`; while one is open, `dom layout` says `page scrolling is locked … likely by dialog …`
 6. **One session per agent**: `--session <name>` (or `BDG_SESSION`), list them with `bdg sessions`

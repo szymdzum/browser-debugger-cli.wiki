@@ -141,7 +141,7 @@ A Chrome bdg launched saves downloads into `downloads/` of the session directory
 
 ```bash
 bdg dom click "#save"
-# ⚠ Element Clicked (no visible effect observed: no DOM change, requests or navigation within 300 ms)
+# ⚠ Element Clicked (nothing observed within about half a second: no DOM change, requests or navigation; later results are not watched: look with bdg dom query, bdg peek or bdg dom screenshot)
 bdg dom listeners "#save"
 ```
 
